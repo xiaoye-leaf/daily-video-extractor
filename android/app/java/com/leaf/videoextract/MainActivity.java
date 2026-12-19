@@ -946,7 +946,7 @@ public final class MainActivity extends Activity
             }
         }
         if (!detail
-                && !loggedIn("https://www.douyin.com", "sessionid")) {
+                && !CookieJar.loggedIn("douyin", "sessionid", "sessionid_ss")) {
             promptLogin("https://www.douyin.com/",
                     "读取某个人的主页 / 日常作品列表需要先登录抖音。"
                             + "单条视频和图文不需要登录。");
@@ -2155,14 +2155,9 @@ public final class MainActivity extends Activity
     }
 
     private void resolveKuaishouViaPage(final String id) {
-        if (!loggedIn("https://www.kuaishou.com", "kuaishou.server.web_st")) {
-            promptLogin("https://www.kuaishou.com/",
-                    "快手现在需要登录（要过人机验证）才能解析作品。"
-                            + "点「去登录」在应用内打开快手，登录后返回再试。");
-            reading = false;
-            setReading(false);
-            setStatus("快手需要登录");
-            return;
+        if (!CookieJar.loggedIn("kuaishou", "kuaishou.server.web_st",
+                "kuaishou.server.web_ph", "userId", "passToken")) {
+            log("没有检测到快手登录态，先直接尝试解析");
         }
         setStatus("正在用浏览器读取快手作品…");
         log("改用浏览器读取（graphql）…");
@@ -2171,10 +2166,14 @@ public final class MainActivity extends Activity
                     @Override
                    public void onJson(String body) {
                        Page page = Parsers.parseKuaishouGraphql(body, id);
-                       if (!page.error.isEmpty() || page.items.isEmpty()) {
-                           String message = page.error.isEmpty() ? "没有作品数据" : page.error;
+                        if (!page.error.isEmpty() || page.items.isEmpty()) {
+                            String message = page.error.isEmpty() ? "没有作品数据" : page.error;
                             log("快手原始响应：" + body.substring(0, Math.min(160, body.length())));
                             log("快手解析失败：" + message);
+                            if (message.contains("人机验证")) {
+                                promptLogin("https://passport.kuaishou.com/pc/account/login/",
+                                        "快手还要求过一次人机验证，请在登录页完成后再试。");
+                            }
                             reading = false;
                             setReading(false);
                             setStatus("读取失败");

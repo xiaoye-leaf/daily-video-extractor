@@ -1,11 +1,11 @@
 {
-  "versionCode": 26,
-  "versionName": "2.9.0",
-  "notes": "v2.9.0\n1. 登录状态多标记判定 + 每秒自动刷新\n2. Cookie 快照，系统清掉也能恢复\n3. 请求头自动补快照 Cookie",
+  "versionCode": 27,
+  "versionName": "2.9.1",
+  "notes": "v2.9.1\n1. 修掉「已登录仍弹需要登录」\n2. 快手不再预拦截，直接尝试解析",
   "urls": [
-    "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-2.9.0.apk",
-    "https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-2.9.0.apk",
-    "https://cdn.jsdelivr.net/gh/xiaoye-leaf/daily-video-extractor@main/dist_android/video-extractor-2.9.0.apk"
+    "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-2.9.1.apk",
+    "https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-2.9.1.apk",
+    "https://cdn.jsdelivr.net/gh/xiaoye-leaf/daily-video-extractor@main/dist_android/video-extractor-2.9.1.apk"
   ],
-  "url": "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-2.9.0.apk"
+  "url": "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-2.9.1.apk"
 }
