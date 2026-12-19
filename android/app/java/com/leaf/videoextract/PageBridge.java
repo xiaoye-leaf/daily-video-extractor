@@ -1,0 +1,138 @@
+package com.leaf.videoextract;
+
+import android.os.Handler;
+import android.os.Looper;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+import org.json.JSONObject;
+
+/**
+ * 在 WebView 里让页面自己去请求（签名由页面 JS 完成），我们只负责把响应正文截下来。
+ * 抖音 aweme/detail、快手 graphql 都靠这条路。
+ */
+final class PageBridge {
+
+    interface Listener {
+        void onJson(String body);
+
+        void onLog(String message);
+
+        void onFail(String message);
+    }
+
+    private static final long POLL_INTERVAL = 700L;
+    private static final long TIMEOUT = 25000L;
+
+    private static final String HOOK =
+            "(function(){if(window.__vxHook)return;window.__vxHook=1;window.__vxBuf=[];"
+            + "function push(u,t){try{if(!t||t.length<32)return;"
+            + "if(!/%s/.test(u))return;window.__vxBuf.push(t);}catch(e){}}"
+            + "var of=window.fetch;if(of){window.fetch=function(i,o){var u=(typeof i==='string')?i:(i&&i.url)||'';"
+            + "return of.apply(this,arguments).then(function(r){try{r.clone().text().then(function(t){push(u,t);});}catch(e){}return r;});};}"
+            + "var OX=window.XMLHttpRequest;window.XMLHttpRequest=function(){var x=new OX(),u='';"
+            + "var op=x.open;x.open=function(m,url){u=url||'';return op.apply(x,arguments);};"
+            + "x.addEventListener('load',function(){push(u,x.responseText);});return x;};"
+            + "window.__vxTake=function(){var b=window.__vxBuf.shift();return b||'';};"
+            + "})();";
+
+    private final WebView web;
+    private final String pattern;
+    private final Listener listener;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private boolean done = false;
+    private long startedAt = 0L;
+
+    private PageBridge(WebView web, String pattern, Listener listener) {
+        this.web = web;
+        this.pattern = pattern;
+        this.listener = listener;
+    }
+
+    static void run(WebView web, String url, String pattern, Listener listener) {
+        new PageBridge(web, pattern, listener).start(url);
+    }
+
+    private void start(String url) {
+        startedAt = System.currentTimeMillis();
+        Capture.prepare(web);
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageStarted(WebView view, String address, android.graphics.Bitmap icon) {
+                inject(view);
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String address) {
+                inject(view);
+                listener.onLog("页面已加载，等待接口数据…");
+            }
+        });
+        web.loadUrl(url);
+        handler.postDelayed(tick, POLL_INTERVAL);
+    }
+
+    private void inject(WebView view) {
+        try {
+            String script = String.format(HOOK, pattern);
+            view.evaluateJavascript(script, null);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private final Runnable tick = new Runnable() {
+        @Override
+        public void run() {
+            if (done) {
+                return;
+            }
+            if (System.currentTimeMillis() - startedAt > TIMEOUT) {
+                done = true;
+                listener.onFail("页面接口一直没有返回数据");
+                return;
+            }
+            try {
+                web.evaluateJavascript(
+                        "(function(){try{return window.__vxTake?window.__vxTake():'';}catch(e){return '';}})()",
+                        new android.webkit.ValueCallback<String>() {
+                            @Override
+                            public void onReceiveValue(String value) {
+                                handle(value);
+                            }
+                        });
+            } catch (Exception ignored) {
+            }
+            if (!done) {
+                handler.postDelayed(this, POLL_INTERVAL);
+            }
+        }
+    };
+
+    private void handle(String value) {
+        if (done || value == null) {
+            return;
+        }
+        String body = unquote(value);
+        if (body == null || body.length() < 32) {
+            return;
+        }
+        done = true;
+        handler.removeCallbacks(tick);
+        listener.onJson(body);
+    }
+
+    private static String unquote(String value) {
+        String text = value.trim();
+        if (text.isEmpty() || "null".equals(text) || "\"\"".equals(text)) {
+            return null;
+        }
+        if (text.charAt(0) == '"') {
+            try {
+                return new JSONObject("{\"v\":" + text + "}").getString("v");
+            } catch (Exception error) {
+                return null;
+            }
+        }
+        return text;
+    }
+}

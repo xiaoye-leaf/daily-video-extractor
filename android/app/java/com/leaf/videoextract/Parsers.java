@@ -338,6 +338,75 @@ public final class Parsers {
         return "";
     }
 
+    /** 快手 Web 端 graphql（visionVideoDetail）返回的 JSON。 */
+    public static Page parseKuaishouGraphql(String json, String wantId) {
+        Page page = new Page();
+        try {
+            JSONObject root = new JSONObject(json);
+            JSONObject data = root.optJSONObject("data");
+            JSONObject detail = data == null ? null
+                    : data.optJSONObject("visionVideoDetail");
+            if (detail == null) {
+                page.error = "快手接口没有返回作品数据";
+                return page;
+            }
+            JSONObject photo = detail.optJSONObject("photo");
+            if (photo == null) {
+                page.error = "快手接口里没有 photo 字段";
+                return page;
+            }
+            VideoMeta video = new VideoMeta();
+            video.platform = "kuaishou";
+            video.id = photo.optString("id", wantId);
+            video.desc = photo.optString("caption", "");
+            video.durationMs = photo.optInt("duration", 0);
+            JSONObject author = detail.optJSONObject("author");
+            if (author != null) {
+                video.author = author.optString("name", "");
+            }
+            String direct = photo.optString("photoUrl", "");
+            if (!direct.isEmpty()) {
+                video.urls.add(clean(direct));
+            }
+            if (video.urls.isEmpty()) {
+                String h265 = photo.optString("photoH265Url", "");
+                if (!h265.isEmpty()) {
+                    video.urls.add(clean(h265));
+                }
+            }
+            JSONObject manifest = photo.optJSONObject("manifest");
+            if (video.urls.isEmpty() && manifest != null) {
+                JSONArray sets = manifest.optJSONArray("adaptionSet");
+                if (sets != null) {
+                    for (int index = 0; index < sets.length() && video.urls.isEmpty(); index++) {
+                        JSONObject set = sets.optJSONObject(index);
+                        JSONArray reps = set == null ? null
+                                : set.optJSONArray("representation");
+                        if (reps == null) {
+                            continue;
+                        }
+                        for (int position = 0; position < reps.length(); position++) {
+                            JSONObject rep = reps.optJSONObject(position);
+                            String url = rep == null ? "" : rep.optString("url", "");
+                            if (!url.isEmpty()) {
+                                video.urls.add(clean(url));
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            if (video.urls.isEmpty()) {
+                page.error = "快手作品缺少播放地址";
+                return page;
+            }
+            video.shareUrl = "https://www.kuaishou.com/short-video/" + video.id;
+            page.items.add(video);
+        } catch (Exception error) {
+            page.error = "快手数据解析失败：" + error.getMessage();
+        }
+        return page;
+    }
     public static Page parseKuaishouPage(String html, String wantId) {
         Page page = new Page();
         String raw = apolloJson(html);

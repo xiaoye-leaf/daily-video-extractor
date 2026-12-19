@@ -1,10 +1,10 @@
-# 视频提取器 · 安卓版 v2.3.0
+# 视频提取器 · 安卓版 v2.4.0
 
 抖音 / 快手 / B站 主页与单视频提取、批量下载的安卓客户端，是桌面版（`douyin_daily.py`）的移动端重写实现。
 
 ## 安装
 
-1. 把 `dist_android/video-extractor-2.3.0.apk` 传到手机（数据线 / 网盘 / 微信文件传输助手均可）。装好这一版之后就不用再传了，见下面的“应用内更新”。
+1. 把 `dist_android/video-extractor-2.4.0.apk` 传到手机（数据线 / 网盘 / 微信文件传输助手均可）。装好这一版之后就不用再传了，见下面的“应用内更新”。
 2. 手机上点开安装，首次会提示“未知来源应用”，允许一次即可。
 3. 要求 **Android 7.0（API 24）及以上**，targetSdk 34，arm64 / x86 均可（纯 Java，无原生库）。
 
@@ -55,6 +55,7 @@ APK 用调试密钥签名（CN=Video Extractor），因此系统会显示“未�
 
 ### 变更记录
 
+- v2.4.0：**解析链路重做**。抖音 `iesdouyin` 分享页的 `_ROUTER_DATA` 现在 `item_list` 为空（SSR 数据下线），快手页面也没有 SSR 数据，两边都改成在 WebView 里用 JS 钩子截获页面自己发出的接口响应（抖音 `aweme/v1/web/aweme/detail`、快手 `graphql`），签名由页面自己算；B站播放地址从已废弃的 `/x/player/playurl` 改为 wbi 签名的 `/x/player/wbi/playurl`（这是之前 B站一直拿不到直链的原因）。新增 `PageBridge`（JS 注入 + 轮询取响应）与 `Parsers.parseKuaishouGraphql`。
 - v2.3.0：深色模式。右上角新增主题按钮，循环 跟随系统 → 日间 → 夜间，选择写入 `SharedPreferences`；实现方式是 `attachBaseContext` 里覆写 `uiMode`，让 `values-night` 整套资源生效，没有另建布局。深色配色：底 `#0F1218`、卡片 `#171B23`、描边 `#262C38`、主色 `#6E86FF`，按钮在深色下用 20% 白的毛玻璃。
 - v2.2.0：更新检测改为**版本号索引**——每次发布额外写一个 `dist_android/idx/<versionCode>.json`，文件名随版本变化，CDN 无法返回旧内容；App 并行探测 `idx/(code+1..code+3).json` + GitHub 目录接口，3.5 秒兜底，正常一两个请求就命中。更新弹窗底部加“打不开更新？点这里复制下载链接”。
 - v2.1.1：图标改浅色玻璃底（去掉边角蓝）并在鱼尾下加两道白色水圈；修掉 `下载选中` / `保存相册` 等按钮底部被父布局裁切（父容器 `clipChildren=false`，主按钮投影降到 2dp）；按钮改为半透明毛玻璃（`btn_ghost` 55%→85% 白 + 白色描边，`btn_primary` 90% 渐变 + 白色内描边）；启动日志改为读取真实版本号。

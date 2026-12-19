@@ -64,10 +64,8 @@ final class Resolver {
         if (token != null) {
             token.check();
         }
-        String playUrl = "https://api.bilibili.com/x/player/playurl?bvid=" + bvid
-                + "&cid=" + cid + "&qn=80&fnval=4048&fnver=0&fourk=1";
         Parsers.BiliPlay play = Parsers.parseBiliPlay(
-                Net.getText(playUrl, "https://www.bilibili.com/", null));
+                BiliApi.playUrl(bvid, cid, 4048));
         if (!play.video.isEmpty() && !play.audio.isEmpty()) {
             video.urls.add(play.video);
             video.audioUrl = play.audio;
@@ -77,10 +75,8 @@ final class Resolver {
             video.urls.add(play.durl);
             return;
         }
-        String plain = "https://api.bilibili.com/x/player/playurl?bvid=" + bvid
-                + "&cid=" + cid + "&qn=64&fnval=0&fnver=0&fourk=0";
         Parsers.BiliPlay fallback = Parsers.parseBiliPlay(
-                Net.getText(plain, "https://www.bilibili.com/", null));
+                BiliApi.playUrl(bvid, cid, 0));
         if (!fallback.durl.isEmpty()) {
             video.urls.add(fallback.durl);
             return;

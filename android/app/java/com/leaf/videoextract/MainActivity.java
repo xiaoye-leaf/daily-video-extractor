@@ -1935,6 +1935,190 @@ public final class MainActivity extends Activity
         }, "cover-save").start();
     }
 
+    /** 单条链接：抖音/快手走浏览器截获，B站走 API。 */
+    private void resolveSingle(final String shareText) {
+        final String text = shareText == null ? "" : shareText.trim();
+        if (text.isEmpty()) {
+            toast("请先粘贴链接");
+            return;
+        }
+        readToken = new CancelToken();
+        reading = true;
+        setReading(true);
+        setStatus("正在解析…");
+        log("开始解析：" + shorten(text));
+        final CancelToken token = readToken;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                String url = DouyinShare.firstUrl(text);
+                if (url.isEmpty()) {
+                    url = text;
+                }
+                String platform = Platforms.detect(url);
+                if ("kuaishou".equals(platform)) {
+                    final String id = extractKuaishouId(url);
+                    if (id.isEmpty()) {
+                        ui.post(fail("没有识别出快手作品 ID"));
+                        return;
+                    }
+                    ui.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            resolveKuaishouViaPage(id);
+                        }
+                    });
+                    return;
+                }
+                if (!"douyin".equals(platform)) {
+                    ui.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            reading = false;
+                            setReading(false);
+                            startLinks(text, "bilibili");
+                        }
+                    });
+                    return;
+                }
+                try {
+                    Page page = DouyinShare.parse(text, token);
+                    if (!page.items.isEmpty()) {
+                        final VideoMeta video = page.items.get(0);
+                        ui.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                accept(video);
+                            }
+                        });
+                        return;
+                    }
+                } catch (Exception error) {
+                    log("分享页解析失败：" + describe(error));
+                }
+                String id = DouyinShare.extractId(url);
+                if (id.isEmpty() && url.contains("v.douyin.com")) {
+                    try {
+                        id = DouyinShare.extractId(
+                                Net.redirectTo(url, "https://www.douyin.com/"));
+                    } catch (Exception ignored) {
+                    }
+                }
+                if (id.isEmpty()) {
+                    ui.post(fail("没有识别出抖音作品 ID"));
+                    return;
+                }
+                final String awemeId = id;
+                ui.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        resolveDouyinViaPage(awemeId);
+                    }
+                });
+            }
+        }, "resolve-single").start();
+    }
+
+    private void accept(final VideoMeta video) {
+        reading = false;
+        setReading(false);
+        all.clear();
+        all.add(video);
+        refreshVisible();
+        showResult(video);
+        setStatus("已获取 1 条");
+        log("解析成功：" + video.safeTitle());
+        try {
+            historyStore.add(inputUrl.getText().toString().trim(),
+                    video.safeTitle(), video.shareUrl);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private Runnable fail(final String message) {
+        return new Runnable() {
+            @Override
+            public void run() {
+                reading = false;
+                setReading(false);
+                setStatus("读取失败");
+                log("读取失败：" + message);
+                toast(message);
+            }
+        };
+    }
+
+    private void resolveDouyinViaPage(final String id) {
+        setStatus("正在用浏览器读取抖音作品…");
+        log("改用浏览器读取（aweme/detail）…");
+        PageBridge.run(web, "https://www.douyin.com/video/" + id,
+                "aweme/detail", new PageBridge.Listener() {
+                    @Override
+                    public void onJson(String body) {
+                        Page page = Parsers.parseDouyinDetail(body);
+                        if (!page.error.isEmpty() || page.items.isEmpty()) {
+                            String message = page.error.isEmpty() ? "没有作品数据" : page.error;
+                            log("抖音详情解析失败：" + message);
+                            reading = false;
+                            setReading(false);
+                            setStatus("读取失败");
+                            toast("抖音读取失败：" + message);
+                            return;
+                        }
+                        accept(page.items.get(0));
+                    }
+
+                    @Override
+                    public void onLog(String message) {
+                        log(message);
+                    }
+
+                    @Override
+                    public void onFail(String message) {
+                        log("抖音读取失败：" + message);
+                        reading = false;
+                        setReading(false);
+                        setStatus("读取失败");
+                        toast(message);
+                    }
+                });
+    }
+
+    private void resolveKuaishouViaPage(final String id) {
+        setStatus("正在用浏览器读取快手作品…");
+        log("改用浏览器读取（graphql）…");
+        PageBridge.run(web, "https://www.kuaishou.com/short-video/" + id,
+                "graphql", new PageBridge.Listener() {
+                    @Override
+                    public void onJson(String body) {
+                        Page page = Parsers.parseKuaishouGraphql(body, id);
+                        if (!page.error.isEmpty() || page.items.isEmpty()) {
+                            String message = page.error.isEmpty() ? "没有作品数据" : page.error;
+                            log("快手解析失败：" + message);
+                            reading = false;
+                            setReading(false);
+                            setStatus("读取失败");
+                            toast("快手读取失败：" + message);
+                            return;
+                        }
+                        accept(page.items.get(0));
+                    }
+
+                    @Override
+                    public void onLog(String message) {
+                        log(message);
+                    }
+
+                    @Override
+                    public void onFail(String message) {
+                        log("快手读取失败：" + message);
+                        reading = false;
+                        setReading(false);
+                        setStatus("读取失败");
+                        toast(message);
+                    }
+                });
+    }
     private void autoExpandAndParse() {
         final String share = inputUrl.getText().toString().trim();
         if (share.isEmpty()) {
@@ -1981,7 +2165,7 @@ public final class MainActivity extends Activity
                             inputUrl.setSelection(inputUrl.getText().length());
                             log("已展开为：" + finalUrl);
                         }
-                        onRead();
+                        resolveSingle(finalUrl);
                     }
                 });
             }

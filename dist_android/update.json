@@ -1,11 +1,11 @@
 {
-  "versionCode": 15,
-  "versionName": "2.3.0",
-  "notes": "v2.3.0\n1. 深色模式：右上角新增主题按钮，点一下循环 跟随系统 / 日间 / 夜间\n2. 深色调色板重做（深灰底 + 分层卡片 + 蓝色主色）\n3. 选择会记住",
+  "versionCode": 16,
+  "versionName": "2.4.0",
+  "notes": "v2.4.0\n1. 抖音改走浏览器截获 aweme/detail（视频+图文）\n2. 快手改走浏览器截获 graphql\n3. B站播放地址改用 wbi 签名",
   "urls": [
-    "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-2.3.0.apk",
-    "https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-2.3.0.apk",
-    "https://cdn.jsdelivr.net/gh/xiaoye-leaf/daily-video-extractor@main/dist_android/video-extractor-2.3.0.apk"
+    "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-2.4.0.apk",
+    "https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-2.4.0.apk",
+    "https://cdn.jsdelivr.net/gh/xiaoye-leaf/daily-video-extractor@main/dist_android/video-extractor-2.4.0.apk"
   ],
-  "url": "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-2.3.0.apk"
+  "url": "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-2.4.0.apk"
 }

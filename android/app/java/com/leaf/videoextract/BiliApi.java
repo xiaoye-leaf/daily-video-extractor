@@ -192,6 +192,19 @@ final class BiliApi {
     }
 
     /** b23.tv / BV / av / full URL to a BV id. */
+    /** WBI 签名的播放地址接口（未签名版本 B站已拒绝）。 */
+    static String playUrl(String bvid, String cid, int fnval) throws IOException {
+        TreeMap<String, String> params = new TreeMap<String, String>();
+        params.put("bvid", bvid);
+        params.put("cid", cid);
+        params.put("qn", "80");
+        params.put("fnval", String.valueOf(fnval));
+        params.put("fnver", "0");
+        params.put("fourk", "1");
+        String url = sign("https://api.bilibili.com/x/player/wbi/playurl", params);
+        return Net.getText(url, REFERER, null);
+    }
+
     static String toBvid(String raw) {
         String text = Valid.nn(raw).trim();
         if (text.isEmpty()) {
