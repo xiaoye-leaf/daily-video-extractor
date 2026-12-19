@@ -68,6 +68,7 @@ final class Updater {
     /** 阻塞调用，请放在后台线程。拿不到索引时抛 IOException。 */
     static Info check() throws IOException {
         IOException last = null;
+        Info best = null;
         for (String base : INDEX_URLS) {
             try {
                 String bust = base + (base.contains("?") ? "&" : "?")
@@ -94,11 +95,16 @@ final class Updater {
                 if (info.versionCode <= 0 || info.urls.isEmpty()) {
                     throw new IOException("update.json 内容不完整");
                 }
-                return info;
+                if (best == null || info.versionCode > best.versionCode) {
+                    best = info;
+                }
             } catch (Exception error) {
                 last = new IOException(error.getMessage() == null
                         ? error.getClass().getSimpleName() : error.getMessage());
             }
+        }
+        if (best != null) {
+            return best;
         }
         throw last == null ? new IOException("没有可用的更新地址") : last;
     }
