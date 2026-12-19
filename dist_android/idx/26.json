@@ -1,5 +1,5 @@
 {
   "versionCode": 26,
-  "versionName": "2.9.0",
-  "notes": "v2.9.0\n1. 登录状态判定加强：快手认 kuaishou.server.web_st / web_ph / userId / passToken 任意一个，抖音认 sessionid / sessionid_ss\n2. 登录状态行每秒自动刷新，扫码后当场能看到变化\n3. Cookie 额外存一份快照到本地，系统清掉也能自动写回 WebView 和请求头"
+  "versionName": "3.6.2",
+  "notes": "直接更新到最新版"
 }

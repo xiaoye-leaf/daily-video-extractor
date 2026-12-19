@@ -1,5 +1,5 @@
 {
   "versionCode": 13,
-  "versionName": "2.1.2",
-  "notes": "更新检测走 GitHub 接口，避开 CDN 缓存"
+  "versionName": "3.6.2",
+  "notes": "直接更新到最新版"
 }

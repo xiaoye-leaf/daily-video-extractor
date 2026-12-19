@@ -1,5 +1,5 @@
 {
   "versionCode": 23,
-  "versionName": "2.8.0",
-  "notes": "v2.8.0\n1. 登录页直接打开扫码登录：抖音 sso.douyin.com、快手 passport、B站 passport，用手机 App 扫二维码即可\n2. 默认桌面 UA（二维码页是窄页，不会超出屏幕），保留手机/桌面切换\n3. 抖音图文：服务端 SSR 已无数据，只能走浏览器截获，见说明"
+  "versionName": "3.6.2",
+  "notes": "直接更新到最新版"
 }

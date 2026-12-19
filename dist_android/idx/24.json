@@ -1,5 +1,5 @@
 {
   "versionCode": 24,
-  "versionName": "2.8.1",
-  "notes": "v2.8.1\n1. 快手登录页去掉非法的 callback 参数（那个参数会触发「跳转地址不合法」并连带短信验证）\n2. 现在打开的是 passport 扫码页本体"
+  "versionName": "3.6.2",
+  "notes": "直接更新到最新版"
 }
