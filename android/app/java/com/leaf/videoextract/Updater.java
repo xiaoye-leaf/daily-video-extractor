@@ -71,14 +71,104 @@ final class Updater {
     private static final String API_URL =
             "https://api.github.com/repos/" + OWNER + "/" + REPO
                     + "/contents/dist_android";
+    /** 版本号索引：每个版本一个独立文件名，CDN 不可能返回旧内容。 */
+    private static final String[] INDEX_ROOTS = {
+            "https://cdn.jsdelivr.net/gh/" + OWNER + "/" + REPO
+                    + "@main/dist_android/idx/",
+            "https://fastly.jsdelivr.net/gh/" + OWNER + "/" + REPO
+                    + "@main/dist_android/idx/",
+            "https://gh-proxy.com/https://raw.githubusercontent.com/" + OWNER
+                    + "/" + REPO + "/main/dist_android/idx/",
+            "https://raw.githubusercontent.com/" + OWNER + "/" + REPO
+                    + "/main/dist_android/idx/",
+    };
 
-    /** 先问 GitHub API 要目录列表（文件名带版本号，不吃 CDN 缓存），失败再走镜像。 */
-    static Info check(String localVersion) throws IOException {
-        Info api = fromApi();
-        if (api != null) {
-            return api;
+    /** 主路径：并行探测 code+1..code+3 的索引 + GitHub 目录，3.5 秒内取最新。 */
+    static Info check(String localVersion, int localCode) throws IOException {
+        java.util.concurrent.ExecutorService pool =
+                java.util.concurrent.Executors.newFixedThreadPool(13);
+        java.util.List<java.util.concurrent.Future<Info>> futures =
+                new ArrayList<java.util.concurrent.Future<Info>>();
+        for (int delta = 1; delta <= 3; delta++) {
+            final int code = localCode + delta;
+            for (final String root : INDEX_ROOTS) {
+                futures.add(pool.submit(new java.util.concurrent.Callable<Info>() {
+                    @Override
+                    public Info call() {
+                        return fetchIndex(root + code + ".json");
+                    }
+                }));
+            }
+        }
+        futures.add(pool.submit(new java.util.concurrent.Callable<Info>() {
+            @Override
+            public Info call() {
+                return fromApi();
+            }
+        }));
+
+        Info best = null;
+        long deadline = System.currentTimeMillis() + 3500L;
+        for (java.util.concurrent.Future<Info> future : futures) {
+            long wait = Math.max(1L, deadline - System.currentTimeMillis());
+            try {
+                Info info = future.get(wait, java.util.concurrent.TimeUnit.MILLISECONDS);
+                if (info != null && (best == null
+                        || compare(info.versionName, best.versionName) > 0)) {
+                    best = info;
+                }
+            } catch (Exception error) {
+                future.cancel(true);
+            }
+        }
+        pool.shutdownNow();
+        if (best != null) {
+            return best;
         }
         return checkMirrors();
+    }
+
+    private static int compare(String left, String right) {
+        int[] a = parseVersion(left);
+        int[] b = parseVersion(right);
+        if (a == null || b == null) {
+            return 0;
+        }
+        for (int index = 0; index < 3; index++) {
+            if (a[index] != b[index]) {
+                return a[index] > b[index] ? 1 : -1;
+            }
+        }
+        return 0;
+    }
+
+    private static Info fetchIndex(String url) {
+        try {
+            String body = Net.getText(url, null, "", "VideoExtractor/2.2");
+            JSONObject root = new JSONObject(body.trim());
+            String name = root.optString("versionName", "");
+            if (name.isEmpty()) {
+                return null;
+            }
+            return build(name, root.optString("notes", ""));
+        } catch (Exception error) {
+            return null;
+        }
+    }
+
+    private static Info build(String version, String notes) {
+        Info info = new Info();
+        info.versionName = version;
+        info.versionCode = 0;
+        info.notes = notes;
+        String file = "video-extractor-" + version + ".apk";
+        String raw = "https://raw.githubusercontent.com/" + OWNER + "/"
+                + REPO + "/main/dist_android/" + file;
+        info.urls.add("https://gh-proxy.com/" + raw);
+        info.urls.add(raw);
+        info.urls.add("https://cdn.jsdelivr.net/gh/" + OWNER + "/" + REPO
+                + "@main/dist_android/" + file);
+        return info;
     }
 
     /** 版本号比较：远端比本地新返回 true。 */
@@ -116,10 +206,9 @@ final class Updater {
     private static Info fromApi() {
         try {
             String body = Net.getText(API_URL, null, "",
-                    "VideoExtractor/2.1 (+https://github.com/" + OWNER + ")");
+                    "VideoExtractor/2.2 (+https://github.com/" + OWNER + ")");
             JSONArray array = new JSONArray(body.trim());
             String best = null;
-            int[] bestVersion = null;
             for (int index = 0; index < array.length(); index++) {
                 JSONObject item = array.optJSONObject(index);
                 if (item == null) {
@@ -131,33 +220,17 @@ final class Updater {
                 }
                 String version = name.substring("video-extractor-".length(),
                         name.length() - 4);
-                int[] parsed = parseVersion(version);
-                if (parsed == null) {
+                if (parseVersion(version) == null) {
                     continue;
                 }
-                if (bestVersion == null || parsed[0] > bestVersion[0]
-                        || (parsed[0] == bestVersion[0] && parsed[1] > bestVersion[1])
-                        || (parsed[0] == bestVersion[0] && parsed[1] == bestVersion[1]
-                        && parsed[2] > bestVersion[2])) {
-                    bestVersion = parsed;
+                if (best == null || compare(version, best) > 0) {
                     best = version;
                 }
             }
             if (best == null) {
                 return null;
             }
-            Info info = new Info();
-            info.versionName = best;
-            info.versionCode = 0;
-            info.notes = "";
-            String file = "video-extractor-" + best + ".apk";
-            String raw = "https://raw.githubusercontent.com/" + OWNER + "/"
-                    + REPO + "/main/dist_android/" + file;
-            info.urls.add("https://gh-proxy.com/" + raw);
-            info.urls.add(raw);
-            info.urls.add("https://cdn.jsdelivr.net/gh/" + OWNER + "/" + REPO
-                    + "@main/dist_android/" + file);
-            return info;
+            return build(best, "");
         } catch (Exception error) {
             return null;
         }

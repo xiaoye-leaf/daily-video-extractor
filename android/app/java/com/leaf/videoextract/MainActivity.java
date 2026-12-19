@@ -2008,7 +2008,8 @@ public final class MainActivity extends Activity
                 try {
                     final String localName =
                             Updater.localVersionName(MainActivity.this);
-                    final Updater.Info info = Updater.check(localName);
+                    final Updater.Info info = Updater.check(localName,
+                            Updater.localVersionCode(MainActivity.this));
                     if (Updater.isNewer(info, localName,
                             Updater.localVersionCode(MainActivity.this))) {
                         ui.post(new Runnable() {
@@ -2036,7 +2037,8 @@ public final class MainActivity extends Activity
                 try {
                     final String localName =
                             Updater.localVersionName(MainActivity.this);
-                    final Updater.Info info = Updater.check(localName);
+                    final Updater.Info info = Updater.check(localName,
+                            Updater.localVersionCode(MainActivity.this));
                     final boolean newer = Updater.isNewer(info, localName,
                             Updater.localVersionCode(MainActivity.this));
                     ui.post(new Runnable() {
@@ -2132,6 +2134,30 @@ public final class MainActivity extends Activity
         LinearLayout.LayoutParams actionParams = matchWidth();
         actionParams.topMargin = dp(20);
         card.addView(actions, actionParams);
+
+        TextView manual = new TextView(this);
+        manual.setText("打不开更新？点这里复制下载链接");
+        manual.setTextColor(getColor(R.color.faint));
+        manual.setTextSize(11f);
+        manual.setGravity(Gravity.CENTER);
+        manual.setPadding(0, dp(14), 0, 0);
+        manual.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                try {
+                    ClipboardManager manager =
+                            (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    if (manager != null) {
+                        String link = info.urls.isEmpty() ? "" : info.urls.get(0);
+                        manager.setPrimaryClip(ClipData.newPlainText("url", link));
+                        toast("下载链接已复制，可粘到浏览器打开");
+                    }
+                } catch (Exception error) {
+                    toast("复制失败");
+                }
+            }
+        });
+        card.addView(manual, matchWidth());
 
         dialog.setContentView(card);
         dialog.show();

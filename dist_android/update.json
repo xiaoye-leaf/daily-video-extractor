@@ -1,11 +1,11 @@
 {
-  "versionCode": 13,
-  "versionName": "2.1.2",
-  "notes": "v2.1.2\n1. 更新检测改为直接问 GitHub 接口要目录（文件名带版本号，不会被 CDN 缓存卡住），大约 1 秒出结果\n2. 索引镜像继续作为兜底\n3. 修复部分按钮底部被裁",
+  "versionCode": 14,
+  "versionName": "2.2.0",
+  "notes": "v2.2.0\n1. 更新检测改成版本号索引（idx/<版本>.json），毫秒级且不会被 CDN 缓存卡住\n2. 更新弹窗加「复制下载链接」\n3. 保留 GitHub 接口与多镜像兜底",
   "urls": [
-    "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-2.1.2.apk",
-    "https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-2.1.2.apk",
-    "https://cdn.jsdelivr.net/gh/xiaoye-leaf/daily-video-extractor@main/dist_android/video-extractor-2.1.2.apk"
+    "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-2.2.0.apk",
+    "https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-2.2.0.apk",
+    "https://cdn.jsdelivr.net/gh/xiaoye-leaf/daily-video-extractor@main/dist_android/video-extractor-2.2.0.apk"
   ],
-  "url": "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-2.1.2.apk"
+  "url": "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-2.2.0.apk"
 }

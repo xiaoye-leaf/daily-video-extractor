@@ -1,0 +1,5 @@
+{
+  "versionCode": 13,
+  "versionName": "2.1.2",
+  "notes": "更新检测走 GitHub 接口，避开 CDN 缓存"
+}
