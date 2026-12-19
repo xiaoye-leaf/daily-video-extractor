@@ -83,42 +83,58 @@ final class Updater {
                     + "/main/dist_android/idx/",
     };
 
-    /** 主路径：并行探测 code+1..code+3 的索引 + GitHub 目录，3.5 秒内取最新。 */
+    /** 谁先报出新版本就用谁：命中即返回，其余任务立刻取消。 */
     static Info check(String localVersion, int localCode) throws IOException {
         java.util.concurrent.ExecutorService pool =
-                java.util.concurrent.Executors.newFixedThreadPool(13);
-        java.util.List<java.util.concurrent.Future<Info>> futures =
-                new ArrayList<java.util.concurrent.Future<Info>>();
-        for (int delta = 1; delta <= 3; delta++) {
+                java.util.concurrent.Executors.newFixedThreadPool(9);
+        java.util.concurrent.CompletionService<Info> queue =
+                new java.util.concurrent.ExecutorCompletionService<Info>(pool);
+        int tasks = 0;
+        for (int delta = 1; delta <= 2; delta++) {
             final int code = localCode + delta;
             for (final String root : INDEX_ROOTS) {
-                futures.add(pool.submit(new java.util.concurrent.Callable<Info>() {
+                queue.submit(new java.util.concurrent.Callable<Info>() {
                     @Override
                     public Info call() {
                         return fetchIndex(root + code + ".json");
                     }
-                }));
+                });
+                tasks++;
             }
         }
-        futures.add(pool.submit(new java.util.concurrent.Callable<Info>() {
+        queue.submit(new java.util.concurrent.Callable<Info>() {
             @Override
             public Info call() {
                 return fromApi();
             }
-        }));
+        });
+        tasks++;
 
         Info best = null;
-        long deadline = System.currentTimeMillis() + 3500L;
-        for (java.util.concurrent.Future<Info> future : futures) {
-            long wait = Math.max(1L, deadline - System.currentTimeMillis());
+        long deadline = System.currentTimeMillis() + 2600L;
+        for (int done = 0; done < tasks; done++) {
+            long wait = deadline - System.currentTimeMillis();
+            if (wait <= 0L) {
+                break;
+            }
             try {
-                Info info = future.get(wait, java.util.concurrent.TimeUnit.MILLISECONDS);
-                if (info != null && (best == null
-                        || compare(info.versionName, best.versionName) > 0)) {
+                java.util.concurrent.Future<Info> future =
+                        queue.poll(wait, java.util.concurrent.TimeUnit.MILLISECONDS);
+                if (future == null) {
+                    break;
+                }
+                Info info = future.get();
+                if (info == null) {
+                    continue;
+                }
+                if (best == null || compare(info.versionName, best.versionName) > 0) {
                     best = info;
                 }
+                if (best != null && isNewer(best, localVersion, localCode)) {
+                    break;
+                }
             } catch (Exception error) {
-                future.cancel(true);
+                break;
             }
         }
         pool.shutdownNow();
@@ -127,7 +143,6 @@ final class Updater {
         }
         return checkMirrors();
     }
-
     private static int compare(String left, String right) {
         int[] a = parseVersion(left);
         int[] b = parseVersion(right);

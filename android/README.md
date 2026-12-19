@@ -1,10 +1,10 @@
-# 视频提取器 · 安卓版 v2.7.0
+# 视频提取器 · 安卓版 v2.7.1
 
 抖音 / 快手 / B站 主页与单视频提取、批量下载的安卓客户端，是桌面版（`douyin_daily.py`）的移动端重写实现。
 
 ## 安装
 
-1. 把 `dist_android/video-extractor-2.7.0.apk` 传到手机（数据线 / 网盘 / 微信文件传输助手均可）。装好这一版之后就不用再传了，见下面的“应用内更新”。
+1. 把 `dist_android/video-extractor-2.7.1.apk` 传到手机（数据线 / 网盘 / 微信文件传输助手均可）。装好这一版之后就不用再传了，见下面的“应用内更新”。
 2. 手机上点开安装，首次会提示“未知来源应用”，允许一次即可。
 3. 要求 **Android 7.0（API 24）及以上**，targetSdk 34，arm64 / x86 均可（纯 Java，无原生库）。
 
@@ -55,6 +55,7 @@ APK 用调试密钥签名（CN=Video Extractor），因此系统会显示“未�
 
 ### 变更记录
 
+- v2.7.1：登录页默认使用**移动端 UA**（移动版布局的登录入口在可视区内，不再被桌面侧栏挤到屏外），并加「手机版 / 桌面版」一键切换；`Updater.check()` 改成 `CompletionService` 命中即返回 —— 任一源报出新版本立刻弹窗，其余任务取消，等待上限 2.6 秒（之前要等全部任务完成）。
 - v2.7.0：`Capture` 改为**在 `shouldInterceptRequest` 里直接取响应体** —— 用页面自己的 `WebResourceRequest.getRequestHeaders()` 加上 `CookieManager` 的 Cookie 发一次请求，把拿到的 JSON 交给解析器，同时把这份字节原样回给页面（页面功能不受影响）。之前是“拦到 URL 再裸重放”，缺 `a_bogus` 需要的 header，返回空 body，表现为 `End of input at character 0 of`。另外：登录页 `setLoadWithOverviewMode(true)` 让整页适配屏宽（登录按钮不再被裁到屏幕外）；封面下载按平台给 Referer（B站必须 `https://www.bilibili.com/`，抖音/快手用移动端 UA）；「去水印」按钮单条链接也改走 `resolveSingle`。
 - v2.6.0：登录页重做（抖音/快手/B站 三个入口 + 双指缩放 + 刷新），不再需要在网页里翻找登录按钮；快手未登录时解析会直接弹「需要登录 → 去登录」；抖音主页/日常列表未登录同样提示；B站封面在 `stripScheme` 里把 `http://` 升级为 `https://`（之前 http 封面被系统拦下，表现为灰色空块）。`Capture` 的作品列表拦截扩展到 `/aweme/post`、`/aweme/daily`、`/aweme/favorite`，并把拦截到的接口 URL 写进日志。
 - v2.5.0：`PageBridge` 的 JS 钩子现在记录请求方法并过滤 `OPTIONS` 预检与小于 200 字节的响应 —— 之前会先截到预检的空 body，直接送进 JSON 解析得到 `End of input at character 0 of`。B站单条链接改为解析阶段就把 `view` 的封面/标题/时长和 `playurl` 的音视频流补齐，结果卡能直接显示封面和预览；快手失败时日志打印原始响应片段（含 `result:400002` 人机验证的情况）。

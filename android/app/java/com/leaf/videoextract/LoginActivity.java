@@ -82,6 +82,25 @@ public final class LoginActivity extends Activity {
                 dp(56), dp(32));
         refreshParams.leftMargin = dp(6);
         bar.addView(refresh, refreshParams);
+
+        final Button agent = ghost("手机版");
+        agent.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                if (web == null) {
+                    return;
+                }
+                boolean mobile = !"手机版".equals(agent.getText());
+                agent.setText(mobile ? "手机版" : "桌面版");
+                web.getSettings().setUserAgentString(
+                        mobile ? Net.UA_MOBILE : Net.UA_PC);
+                web.reload();
+            }
+        });
+        LinearLayout.LayoutParams agentParams = new LinearLayout.LayoutParams(
+                dp(64), dp(32));
+        agentParams.leftMargin = dp(6);
+        bar.addView(agent, agentParams);
         root.addView(bar, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -98,6 +117,7 @@ public final class LoginActivity extends Activity {
         web = new WebView(this);
         Capture.prepare(web);
         WebSettings settings = web.getSettings();
+        settings.setUserAgentString(Net.UA_MOBILE);
         settings.setUseWideViewPort(true);
         settings.setLoadWithOverviewMode(true);
         settings.setSupportZoom(true);
