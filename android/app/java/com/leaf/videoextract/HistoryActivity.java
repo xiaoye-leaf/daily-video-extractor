@@ -57,7 +57,7 @@ public final class HistoryActivity extends Activity {
 
         TextView title = new TextView(this);
         title.setText("解析记录");
-        title.setTextColor(0xFFFFFFFF);
+        title.setTextColor(getColor(R.color.text));
         title.setTextSize(16f);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setGravity(Gravity.CENTER);
@@ -177,6 +177,7 @@ public final class HistoryActivity extends Activity {
             card.setOrientation(LinearLayout.VERTICAL);
             card.setBackgroundResource(R.drawable.card_soft);
             card.setPadding(dp(14), dp(12), dp(14), dp(10));
+            card.setElevation(dp(2));
             LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT);

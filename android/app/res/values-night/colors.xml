@@ -1,24 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg">#FF101318</color>
-    <color name="card">#FF191D25</color>
-    <color name="border">#FF2A303C</color>
-    <color name="text">#FFE7EAF1</color>
-    <color name="muted">#FF98A3B6</color>
-    <color name="faint">#FF6B768A</color>
-    <color name="accent">#FFFB7299</color>
-    <color name="accent_soft">#FF3A2430</color>
-    <color name="accent_text">#FFFFA7C1</color>
-    <color name="green">#FF35C98A</color>
-    <color name="red">#FFFF6B6B</color>
-    <color name="amber">#FFE5B054</color>
+    <color name="bg">#FF0F1218</color>
+    <color name="bg_top">#FF11162A</color>
+    <color name="bg_bottom">#FF0C0F15</color>
+    <color name="card">#FF171B23</color>
+    <color name="border">#FF262C38</color>
+    <color name="text">#FFE8ECF4</color>
+    <color name="muted">#FF9AA4B8</color>
+    <color name="faint">#FF6E7A90</color>
+    <color name="accent">#FF6E86FF</color>
+    <color name="accent_deep">#FF5872F5</color>
+    <color name="accent_soft">#FF1E2540</color>
+    <color name="accent_text">#FF9DB0FF</color>
+    <color name="green">#FF3AD197</color>
+    <color name="red">#FFFF7070</color>
+    <color name="amber">#FFE2B25C</color>
     <color name="header">#FF12151C</color>
     <color name="header_sub">#FFA9B5C9</color>
     <color name="stripe">#FF1E232C</color>
-    <color name="input_bg">#FF14181F</color>
+    <color name="input_bg">#FF13171E</color>
     <color name="btn_bg">#FF222834</color>
-    <color name="btn_border">#FF333C4D</color>
-    <color name="heading">#FF222834</color>
-    <color name="icon_bg">#FF12151C</color>
+    <color name="btn_border">#FF2C3444</color>
+    <color name="heading">#FF1F2532</color>
+    <color name="icon_bg">#FF6E86FF</color>
     <color name="white">#FFFFFFFF</color>
 </resources>

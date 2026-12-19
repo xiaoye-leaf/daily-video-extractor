@@ -145,13 +145,13 @@ public final class MainActivity extends Activity
         FrameLayout root = new FrameLayout(this);
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
-        column.setBackgroundColor(getColor(R.color.bg));
+        column.setBackgroundResource(R.drawable.bg_gradient);
 
         column.addView(buildHeader(), matchWidth());
         View accent = new View(this);
-        accent.setBackgroundColor(getColor(R.color.accent));
+        accent.setBackgroundColor(getColor(R.color.border));
         column.addView(accent, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(2)));
+                ViewGroup.LayoutParams.MATCH_PARENT, 1));
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -209,7 +209,7 @@ public final class MainActivity extends Activity
         titles.setOrientation(LinearLayout.VERTICAL);
         TextView title = new TextView(this);
         title.setText("视频提取器");
-        title.setTextColor(0xFFFFFFFF);
+        title.setTextColor(getColor(R.color.text));
         title.setTextSize(18f);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         TextView sub = new TextView(this);
@@ -252,6 +252,7 @@ public final class MainActivity extends Activity
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackgroundResource(R.drawable.card_soft);
         card.setPadding(dp(14), dp(14), dp(14), dp(12));
+        card.setElevation(dp(2));
 
         FrameLayout box = new FrameLayout(this);
         box.setBackgroundResource(R.drawable.input_bg);
@@ -276,7 +277,8 @@ public final class MainActivity extends Activity
         paste.setTextColor(getColor(R.color.accent_text));
         paste.setTextSize(12f);
         paste.setTypeface(Typeface.DEFAULT_BOLD);
-        paste.setPadding(dp(12), dp(6), dp(4), dp(6));
+        paste.setBackgroundResource(R.drawable.pill_soft);
+        paste.setPadding(dp(14), dp(5), dp(14), dp(5));
         paste.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View view) {
@@ -512,6 +514,8 @@ public final class MainActivity extends Activity
         button.setTypeface(Typeface.DEFAULT_BOLD);
         button.setBackgroundResource(R.drawable.btn_primary);
         button.setPadding(0, 0, 0, 0);
+        button.setStateListAnimator(null);
+        button.setElevation(dp(3));
         return button;
     }
 
@@ -520,9 +524,10 @@ public final class MainActivity extends Activity
         button.setText(text);
         button.setAllCaps(false);
         button.setTextSize(12f);
-        button.setTextColor(getColor(R.color.text));
+        button.setTextColor(getColor(R.color.accent_text));
         button.setBackgroundResource(R.drawable.btn_ghost);
         button.setPadding(dp(10), 0, dp(10), 0);
+        button.setAllCaps(false);
         return button;
     }
 
@@ -531,7 +536,7 @@ public final class MainActivity extends Activity
         button.setText(text);
         button.setAllCaps(false);
         button.setTextSize(11.5f);
-        button.setTextColor(getColor(R.color.text));
+        button.setTextColor(getColor(R.color.accent_text));
         button.setBackgroundResource(R.drawable.btn_ghost);
         button.setPadding(dp(4), 0, dp(4), 0);
         button.setMinWidth(0);
@@ -1055,6 +1060,7 @@ public final class MainActivity extends Activity
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setBackgroundResource(R.drawable.card_soft);
         row.setPadding(dp(14), dp(12), dp(14), dp(12));
+        row.setElevation(dp(2));
         TextView label = new TextView(this);
         label.setText("解析记录");
         label.setTextColor(getColor(R.color.text));
@@ -1082,6 +1088,7 @@ public final class MainActivity extends Activity
         resultCard.setBackgroundResource(R.drawable.card_soft);
         resultCard.setPadding(dp(14), dp(12), dp(14), dp(12));
         resultCard.setVisibility(View.GONE);
+        resultCard.setElevation(dp(2));
 
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
@@ -1165,7 +1172,7 @@ public final class MainActivity extends Activity
         previewBox.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View view) {
-                playLocalPreview();
+                togglePlayback();
             }
         });
         previewImage = new ImageView(this);
@@ -1423,6 +1430,26 @@ public final class MainActivity extends Activity
                 target, targetHeight);
         params.gravity = Gravity.CENTER;
         textureView.setLayoutParams(params);
+    }
+
+    /** 点一下就播；再点一下暂停；暂停后再点继续。 */
+    private void togglePlayback() {
+        if (player == null) {
+            playLocalPreview();
+            return;
+        }
+        try {
+            if (player.isPlaying()) {
+                player.pause();
+                previewHint.setVisibility(View.VISIBLE);
+                previewHint.setText("▶  继续播放");
+            } else {
+                previewHint.setVisibility(View.GONE);
+                player.start();
+            }
+        } catch (Exception error) {
+            toast("播放控制失败：" + describe(error));
+        }
     }
 
     private void playLocalPreview() {
