@@ -393,6 +393,31 @@ public final class Parsers {
             JSONObject detail = data == null ? null
                     : data.optJSONObject("visionVideoDetail");
             if (detail == null) {
+                JSONObject reco = data == null ? null : data.optJSONObject("visionShortVideoReco");
+                JSONArray feeds = reco == null ? null : reco.optJSONArray("feeds");
+                if (feeds != null) {
+                    for (int index = 0; index < feeds.length(); index++) {
+                        JSONObject feed = feeds.optJSONObject(index);
+                        JSONObject candidate = feed == null ? null : feed.optJSONObject("photo");
+                        if (candidate == null) {
+                            continue;
+                        }
+                        String cid = candidate.optString("id", "");
+                        if (!wantId.isEmpty() && !cid.equals(wantId)) {
+                            continue;
+                        }
+                        JSONObject holder = new JSONObject();
+                        holder.put("photo", candidate);
+                        JSONObject feedAuthor = feed.optJSONObject("author");
+                        if (feedAuthor != null) {
+                            holder.put("author", feedAuthor);
+                        }
+                        detail = holder;
+                        break;
+                    }
+                }
+            }
+            if (detail == null) {
                 int result = data == null ? 0 : data.optInt("result", 0);
                 page.error = result == 400002
                         ? "快手要求人机验证，请先在“登录”里打开快手验证一次"

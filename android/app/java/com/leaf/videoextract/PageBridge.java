@@ -50,10 +50,10 @@ final class PageBridge {
             + "var seen={};var list=document.querySelectorAll('img');"
             + "for(var i=0;i<list.length;i++){var el=list[i];"
             + "var src=el.currentSrc||el.src||'';if(!src){continue;}"
-            + "if(src.indexOf('douyinpic')<0&&src.indexOf('byteimg')<0){continue;}"
+            + "if(src.indexOf('douyinpic')<0&&src.indexOf('byteimg')<0&&src.indexOf('kwaicdn')<0&&src.indexOf('yximgs')<0&&src.indexOf('kwimgs')<0&&src.indexOf('hdslb')<0){continue;}"
             + "if((el.naturalWidth||0)<300||(el.naturalHeight||0)<300){continue;}"
             + "var key=src.split('~')[0];if(seen[key]){continue;}seen[key]=1;"
-            + "out.images.push(src);}}catch(e){}return JSON.stringify(out);})()";
+            + "out.images.push(src);}var vs=document.querySelectorAll('video');for(var k=0;k<vs.length;k++){var p=vs[k].poster||'';if(p&&out.images.indexOf(p)<0){out.images.push(p);}}}catch(e){}return JSON.stringify(out);})()";
 
     private final WebView web;
     private final String pattern;
