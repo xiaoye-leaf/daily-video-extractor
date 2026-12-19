@@ -2124,18 +2124,15 @@ public final class MainActivity extends Activity
         PageBridge.run(web, "https://www.douyin.com/video/" + id,
                 "aweme/detail", new PageBridge.Listener() {
                     @Override
-                    public void onJson(String body) {
+                    public boolean onJson(String body) {
                         Page page = Parsers.parseDouyinDetail(body);
                         if (!page.error.isEmpty() || page.items.isEmpty()) {
                             String message = page.error.isEmpty() ? "没有作品数据" : page.error;
                             log("抖音详情解析失败：" + message);
-                            reading = false;
-                            setReading(false);
-                            setStatus("读取失败");
-                            toast("抖音读取失败：" + message);
-                            return;
+                            return false;
                         }
                         accept(page.items.get(0));
+                        return true;
                     }
 
                     @Override
@@ -2164,23 +2161,21 @@ public final class MainActivity extends Activity
         PageBridge.run(web, "https://www.kuaishou.com/short-video/" + id,
                 "graphql", new PageBridge.Listener() {
                     @Override
-                   public void onJson(String body) {
-                       Page page = Parsers.parseKuaishouGraphql(body, id);
+                    public boolean onJson(String body) {
+                        Page page = Parsers.parseKuaishouGraphql(body, id);
                         if (!page.error.isEmpty() || page.items.isEmpty()) {
                             String message = page.error.isEmpty() ? "没有作品数据" : page.error;
-                            log("快手原始响应：" + body.substring(0, Math.min(160, body.length())));
-                            log("快手解析失败：" + message);
+                            log("这条响应不是作品详情，继续等下一个："
+                                    + body.substring(0, Math.min(80, body.length())));
                             if (message.contains("人机验证")) {
                                 promptLogin("https://passport.kuaishou.com/pc/account/login/",
-                                        "快手还要求过一次人机验证，请在登录页完成后再试。");
+                                        "快手要求过一次人机验证，请在登录页完成后再试。");
+                                return true;
                             }
-                            reading = false;
-                            setReading(false);
-                            setStatus("读取失败");
-                            toast("快手读取失败：" + message);
-                            return;
+                            return false;
                         }
                         accept(page.items.get(0));
+                        return true;
                     }
 
                     @Override

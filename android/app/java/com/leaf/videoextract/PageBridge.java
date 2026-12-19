@@ -14,7 +14,8 @@ import org.json.JSONObject;
 final class PageBridge {
 
     interface Listener {
-        void onJson(String body);
+        /** 返回 true 表示已取到需要的数据，可以停止；false 则继续等下一个响应。 */
+        boolean onJson(String body);
 
         void onLog(String message);
 
@@ -116,9 +117,10 @@ final class PageBridge {
         if (body == null || body.length() < 32) {
             return;
         }
-        done = true;
-        handler.removeCallbacks(tick);
-        listener.onJson(body);
+        if (listener.onJson(body)) {
+            done = true;
+            handler.removeCallbacks(tick);
+        }
     }
 
     private static String unquote(String value) {

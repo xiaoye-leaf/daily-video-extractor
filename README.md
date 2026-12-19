@@ -6,7 +6,7 @@ v1.9 起支持并发下载、断点续传、仅音频、封面保存、深浅色
 
 ## 安卓版（APK）
 
-同一套功能的手机客户端：`dist_android/video-extractor-2.9.1.apk`（约 102 KB，Android 7.0+，纯 Java 无原生库）。
+同一套功能的手机客户端：`dist_android/video-extractor-2.9.2.apk`（约 102 KB，Android 7.0+，纯 Java 无原生库）。
 
  - 抖音单视频：解析 `iesdouyin` 分享页拿 `play_addr`（`playwm→play`），**免登录**；主页仍走 WebView 拦截
 - B站：wbi 签名直连 API，主页自动分页；登录后可取 DASH 1080P 并用 MediaMuxer 合并
