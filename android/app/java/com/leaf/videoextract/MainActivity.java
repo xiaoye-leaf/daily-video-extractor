@@ -9,6 +9,9 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Typeface;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -26,6 +29,7 @@ import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.ProgressBar;
@@ -33,6 +37,7 @@ import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.widget.VideoView;
 
 import java.io.IOException;
 import java.io.File;
@@ -73,6 +78,15 @@ public final class MainActivity extends Activity
     private Button buttonCancel;
     private Button buttonLogin;
     private Button buttonUpdate;
+
+    private LinearLayout resultCard;
+    private ImageView coverView;
+    private TextView resultTitle;
+    private TextView resultStatus;
+    private TextView coverHint;
+    private VideoView videoView;
+    private VideoMeta current;
+    private HistoryStore historyStore;
     private CheckBox checkAudio;
     private CheckBox checkOnlyNew;
     private ProgressBar progress;
@@ -92,6 +106,7 @@ public final class MainActivity extends Activity
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         store = new Store(this);
+        historyStore = new HistoryStore(this);
         buildUi();
         String last = store.lastUrl();
         if (!last.isEmpty()) {
@@ -136,7 +151,9 @@ public final class MainActivity extends Activity
         top.setOrientation(LinearLayout.VERTICAL);
         top.setPadding(dp(14), dp(12), dp(14), 0);
         top.addView(buildInputCard(), matchWidth());
-        top.addView(buildStatusRow(), matchWidthTop(8));
+        top.addView(buildHistoryRow(), matchWidthTop(10));
+        top.addView(buildResultCard(), matchWidthTop(10));
+        top.addView(buildStatusRow(), matchWidthTop(10));
         top.addView(buildListSection(), matchWidthTop(12));
         column.addView(top, matchWidth());
 
@@ -290,7 +307,7 @@ public final class MainActivity extends Activity
 
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
-        buttonRead = primaryButton("读取作品");
+        buttonRead = primaryButton("去水印");
         buttonRead.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View view) {
@@ -822,6 +839,17 @@ public final class MainActivity extends Activity
         reading = false;
         setReading(false);
         refreshVisible();
+        if (all.size() == 1) {
+            VideoMeta only = all.get(0);
+            showResult(only);
+            try {
+                historyStore.add(inputUrl.getText().toString().trim(),
+                        only.safeTitle(), only.shareUrl);
+            } catch (Exception ignored) {
+            }
+        } else {
+            showResult(null);
+        }
         setStatus("已获取 " + all.size() + " 条视频");
     }
 
@@ -1013,6 +1041,378 @@ public final class MainActivity extends Activity
         }
     }
 
+    private View buildHistoryRow() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBackgroundResource(R.drawable.card_soft);
+        row.setPadding(dp(14), dp(12), dp(14), dp(12));
+        TextView label = new TextView(this);
+        label.setText("解析记录");
+        label.setTextColor(getColor(R.color.text));
+        label.setTextSize(13f);
+        row.addView(label);
+        row.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        TextView arrow = new TextView(this);
+        arrow.setText("›");
+        arrow.setTextColor(getColor(R.color.muted));
+        arrow.setTextSize(18f);
+        row.addView(arrow);
+        row.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                startActivityForResult(
+                        new Intent(MainActivity.this, HistoryActivity.class), 21);
+            }
+        });
+        return row;
+    }
+
+    private View buildResultCard() {
+        resultCard = new LinearLayout(this);
+        resultCard.setOrientation(LinearLayout.VERTICAL);
+        resultCard.setBackgroundResource(R.drawable.card_soft);
+        resultCard.setPadding(dp(14), dp(12), dp(14), dp(12));
+        resultCard.setVisibility(View.GONE);
+
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        resultStatus = new TextView(this);
+        resultStatus.setText("✓ 已去除水印");
+        resultStatus.setTextColor(getColor(R.color.green));
+        resultStatus.setTextSize(13f);
+        resultStatus.setTypeface(Typeface.DEFAULT_BOLD);
+        head.addView(resultStatus);
+        head.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        TextView retry = new TextView(this);
+        retry.setText("结果不对？点这里重试");
+        retry.setTextColor(getColor(R.color.accent_text));
+        retry.setTextSize(11f);
+        retry.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                onRead();
+            }
+        });
+        head.addView(retry);
+        resultCard.addView(head, matchWidth());
+
+        LinearLayout mediaRow = new LinearLayout(this);
+        mediaRow.setOrientation(LinearLayout.HORIZONTAL);
+
+        FrameLayout coverBox = new FrameLayout(this);
+        coverBox.setBackgroundColor(getColor(R.color.heading));
+        coverView = new ImageView(this);
+        coverView.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        coverBox.addView(coverView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+        coverHint = new TextView(this);
+        coverHint.setText("保存封面");
+        coverHint.setTextColor(0xFFFFFFFF);
+        coverHint.setTextSize(10.5f);
+        coverHint.setGravity(Gravity.CENTER);
+        coverHint.setBackgroundColor(0x66000000);
+        coverHint.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                saveCurrentCover();
+            }
+        });
+        FrameLayout.LayoutParams hintParams = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(26));
+        hintParams.gravity = Gravity.BOTTOM;
+        coverBox.addView(coverHint, hintParams);
+        LinearLayout.LayoutParams coverParams = new LinearLayout.LayoutParams(
+                dp(88), dp(116));
+        coverParams.topMargin = dp(12);
+        mediaRow.addView(coverBox, coverParams);
+
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.setPadding(dp(12), dp(12), 0, 0);
+        resultTitle = new TextView(this);
+        resultTitle.setTextColor(getColor(R.color.text));
+        resultTitle.setTextSize(13f);
+        resultTitle.setMaxLines(4);
+        texts.addView(resultTitle);
+        TextView copyTitle = new TextView(this);
+        copyTitle.setText("复制标题文案");
+        copyTitle.setTextColor(getColor(R.color.accent_text));
+        copyTitle.setTextSize(11.5f);
+        copyTitle.setPadding(0, dp(10), 0, 0);
+        copyTitle.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                copyResultTitle();
+            }
+        });
+        texts.addView(copyTitle);
+        mediaRow.addView(texts, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        resultCard.addView(mediaRow, matchWidth());
+
+        videoView = new VideoView(this);
+        videoView.setBackgroundColor(0xFF000000);
+        LinearLayout.LayoutParams videoParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(200));
+        videoParams.topMargin = dp(12);
+        resultCard.addView(videoView, videoParams);
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        Button saveCoverButton = ghostButton("保存封面");
+        saveCoverButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                saveCurrentCover();
+            }
+        });
+        actions.addView(saveCoverButton, new LinearLayout.LayoutParams(0, dp(44), 1f));
+        Button saveButton = primaryButton("保存相册");
+        saveButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                saveCurrent();
+            }
+        });
+        LinearLayout.LayoutParams saveParams = new LinearLayout.LayoutParams(
+                0, dp(44), 1.2f);
+        saveParams.leftMargin = dp(8);
+        actions.addView(saveButton, saveParams);
+        LinearLayout.LayoutParams actionParams = matchWidth();
+        actionParams.topMargin = dp(10);
+        resultCard.addView(actions, actionParams);
+        return resultCard;
+    }
+
+    private void showResult(VideoMeta video) {
+        current = video;
+        if (resultCard == null) {
+            return;
+        }
+        if (video == null) {
+            resultCard.setVisibility(View.GONE);
+            return;
+        }
+        resultCard.setVisibility(View.VISIBLE);
+        resultTitle.setText(video.safeTitle());
+        resultStatus.setText(video.isImages()
+                ? ("✓ 已解析（" + video.images.size() + " 张图）")
+                : "✓ 已去除水印");
+        loadCover(video.cover);
+        playPreview(video);
+    }
+
+    private void loadCover(final String url) {
+        coverView.setImageDrawable(null);
+        if (Valid.blank(url)) {
+            coverHint.setVisibility(View.GONE);
+            return;
+        }
+        coverHint.setVisibility(View.VISIBLE);
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    File dir = new File(getCacheDir(), "cover");
+                    if (!dir.exists()) {
+                        dir.mkdirs();
+                    }
+                    File file = new File(dir, "c" + Math.abs(url.hashCode()) + ".img");
+                    if (!file.exists() || file.length() < 512L) {
+                        Net.download(url, file, "https://www.douyin.com/", "",
+                                Net.UA_MOBILE, null, null);
+                    }
+                    final Bitmap bitmap = BitmapFactory.decodeFile(
+                            file.getAbsolutePath());
+                    if (bitmap != null) {
+                        ui.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                coverView.setImageBitmap(bitmap);
+                            }
+                        });
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+        }, "cover").start();
+    }
+
+    private void playPreview(final VideoMeta video) {
+        try {
+            videoView.stopPlayback();
+            if (video == null || video.urls.isEmpty()) {
+                videoView.setVisibility(View.GONE);
+                return;
+            }
+            videoView.setVisibility(View.VISIBLE);
+            videoView.setVideoURI(Uri.parse(video.urls.get(0)));
+            videoView.setOnPreparedListener(
+                    new android.media.MediaPlayer.OnPreparedListener() {
+                        @Override
+                        public void onPrepared(android.media.MediaPlayer player) {
+                            player.setLooping(true);
+                        }
+                    });
+            videoView.setOnErrorListener(
+                    new android.media.MediaPlayer.OnErrorListener() {
+                        @Override
+                        public boolean onError(android.media.MediaPlayer player,
+                                               int what, int extra) {
+                            log("预览播放失败，可直接点“保存相册”");
+                            return true;
+                        }
+                    });
+            videoView.start();
+        } catch (Exception error) {
+            log("预览失败：" + describe(error));
+        }
+    }
+
+    private void copyResultTitle() {
+        if (current == null) {
+            return;
+        }
+        try {
+            ClipboardManager manager =
+                    (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (manager != null) {
+                manager.setPrimaryClip(ClipData.newPlainText(
+                        "title", current.safeTitle()));
+                toast("已复制标题文案");
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void saveCurrent() {
+        if (current == null) {
+            toast("还没有解析结果");
+            return;
+        }
+        List<VideoMeta> one = new ArrayList<VideoMeta>();
+        one.add(current);
+        downloadList(one);
+    }
+
+    private void saveCurrentCover() {
+        if (current == null || Valid.blank(current.cover)) {
+            toast("这条没有封面");
+            return;
+        }
+        final String url = current.cover;
+        final String name = current.fileName() + "_cover.jpg";
+        setStatus("正在保存封面…");
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                File temp = null;
+                try {
+                    File dir = new File(getCacheDir(), "cover");
+                    if (!dir.exists()) {
+                        dir.mkdirs();
+                    }
+                    temp = new File(dir, "save-" + Math.abs(url.hashCode()) + ".jpg");
+                    Net.download(url, temp, "https://www.douyin.com/", "",
+                            Net.UA_MOBILE, null, null);
+                    final Publisher.Result result = Publisher.publish(
+                            MainActivity.this, temp, name,
+                            Publisher.folderFor("image", current.platform,
+                                    current.author, current.dateStr()), "image");
+                    ui.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (result.error.isEmpty()) {
+                                setStatus("封面已保存");
+                                toast("封面已保存到相册");
+                            } else {
+                                setStatus("封面保存失败");
+                                toast(result.error);
+                            }
+                        }
+                    });
+                } catch (final Exception error) {
+                    ui.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            setStatus("封面保存失败");
+                            toast(describe(error));
+                        }
+                    });
+                } finally {
+                    Publisher.deleteQuietly(temp);
+                }
+            }
+        }, "cover-save").start();
+    }
+
+    private void autoExpandAndParse() {
+        final String share = inputUrl.getText().toString().trim();
+        if (share.isEmpty()) {
+            toast("请先粘贴链接");
+            return;
+        }
+        setStatus("正在展开链接…");
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                String expanded = share;
+                try {
+                    String url = DouyinShare.firstUrl(share);
+                    if (url.isEmpty()) {
+                        url = share;
+                    }
+                    String platform = Platforms.detect(url);
+                    if ("douyin".equals(platform)) {
+                        String id = DouyinShare.extractId(url);
+                        if (id.isEmpty()) {
+                            String finalUrl = Net.redirectTo(
+                                    url, "https://www.douyin.com/");
+                            id = DouyinShare.extractId(finalUrl);
+                        }
+                        if (!id.isEmpty()) {
+                            expanded = "https://www.douyin.com/video/" + id;
+                        }
+                    } else if (url.contains("b23.tv")) {
+                        String finalUrl = Net.redirectTo(url,
+                                "https://www.bilibili.com/");
+                        String bvid = BiliApi.toBvid(finalUrl);
+                        if (!bvid.isEmpty()) {
+                            expanded = "https://www.bilibili.com/video/" + bvid;
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
+                final String finalUrl = expanded;
+                ui.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!finalUrl.equals(share)) {
+                            inputUrl.setText(finalUrl);
+                            inputUrl.setSelection(inputUrl.getText().length());
+                            log("已展开为：" + finalUrl);
+                        }
+                        onRead();
+                    }
+                });
+            }
+        }, "expand-link").start();
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == 21 && resultCode == RESULT_OK && data != null) {
+            String share = data.getStringExtra("share");
+            if (!Valid.blank(share)) {
+                inputUrl.setText(share);
+                autoExpandAndParse();
+            }
+        }
+    }
     private void pasteFromClipboard() {
         try {
             ClipboardManager manager =
@@ -1033,8 +1433,9 @@ public final class MainActivity extends Activity
             }
             inputUrl.setText(text.toString().trim());
             inputUrl.setSelection(inputUrl.getText().length());
-            setStatus("已粘贴，点“读取作品”开始解析");
+            setStatus("已粘贴，正在解析…");
             log("已从剪贴板粘贴");
+            autoExpandAndParse();
         } catch (Exception error) {
             toast("粘贴失败：" + error.getClass().getSimpleName());
         }

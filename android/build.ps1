@@ -36,7 +36,7 @@ if ($LASTEXITCODE -ne 0) { throw 'aapt2 compile failed' }
 
 Write-Host '=== 2/7 aapt2 link ==='
 $unsigned = Join-Path $build 'app-unsigned.apk'
-& (Join-Path $bt 'aapt2.exe') link -o $unsigned -I $androidJar --manifest (Join-Path $appDir 'AndroidManifest.xml') --java $gen --min-sdk-version 24 --target-sdk-version 34 --version-code 4 --version-name 1.2.0 $resZip
+& (Join-Path $bt 'aapt2.exe') link -o $unsigned -I $androidJar --manifest (Join-Path $appDir 'AndroidManifest.xml') --java $gen --min-sdk-version 24 --target-sdk-version 34 --version-code 5 --version-name 1.3.0 $resZip
 if ($LASTEXITCODE -ne 0) { throw 'aapt2 link failed' }
 
 Write-Host '=== 3/7 javac ==='
@@ -69,7 +69,7 @@ if (-not (Test-Path $ks)) {
 }
 $dist = Join-Path $root '..\dist_android'
 if (-not (Test-Path $dist)) { New-Item -ItemType Directory -Force $dist | Out-Null }
-$out = Join-Path $dist 'video-extractor-1.2.0.apk'
+$out = Join-Path $dist 'video-extractor-1.3.0.apk'
 if (Test-Path $out) { Remove-Item $out -Force }
 & (Join-Path $bt 'apksigner.bat') sign --ks $ks --ks-pass pass:android --key-pass pass:android --v1-signing-enabled true --v2-signing-enabled true --out $out $aligned
 if ($LASTEXITCODE -ne 0) { throw 'apksigner failed' }
