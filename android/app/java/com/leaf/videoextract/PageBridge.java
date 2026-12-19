@@ -95,7 +95,7 @@ final class PageBridge {
 
     private void inject(WebView view) {
         try {
-            String script = String.format(HOOK, pattern);
+            String script = String.format(HOOK, pattern, pattern);
             view.evaluateJavascript(script, null);
         } catch (Exception ignored) {
         }
