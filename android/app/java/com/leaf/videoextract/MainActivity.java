@@ -269,7 +269,7 @@ public final class MainActivity extends Activity
         title.setTextSize(18f);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         TextView sub = new TextView(this);
-        sub.setText("抖音 · 快手 · B站");
+        sub.setText("抖音 · B站");
         sub.setTextColor(getColor(R.color.header_sub));
         sub.setTextSize(10.5f);
         titles.addView(title);
@@ -294,16 +294,16 @@ public final class MainActivity extends Activity
         themeParams.rightMargin = dp(6);
         header.addView(buttonTheme, themeParams);
 
-        buttonLogin = ghostButton("登录");
+        buttonLogin = ghostButton("GitHub");
         buttonLogin.setTextSize(11.5f);
         buttonLogin.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View view) {
-                openLogin();
+                startActivity(new Intent(MainActivity.this, GitHubActivity.class));
             }
         });
-        buttonLogin.setVisibility(View.GONE);
-        header.addView(buttonLogin, new LinearLayout.LayoutParams(0, 0));
+        header.addView(buttonLogin, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(32)));
         return header;
     }
 
@@ -356,7 +356,7 @@ public final class MainActivity extends Activity
         card.addView(box, matchWidth());
 
         TextView tip = new TextView(this);
-        tip.setText("可整段粘贴分享口令；支持抖音、快手、B站链接");
+        tip.setText("可整段粘贴分享口令；支持抖音、B站链接");
         tip.setTextColor(getColor(R.color.faint));
         tip.setTextSize(10.5f);
         card.addView(tip, matchWidthTop(6));
