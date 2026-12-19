@@ -20,8 +20,7 @@ public final class LoginActivity extends Activity {
     private static final String[] TABS = {"抖音", "快手", "B站"};
     private static final String[] URLS = {
             "https://sso.douyin.com/",
-            "https://passport.kuaishou.com/pc/account/login/?sid=kuaishou.web.cp.api"
-                    + "&callback=https%3A%2F%2Fwww.kuaishou.com",
+            "https://passport.kuaishou.com/pc/account/login/",
             "https://passport.bilibili.com/login",
     };
 

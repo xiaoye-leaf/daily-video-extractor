@@ -1,10 +1,10 @@
-# 视频提取器 · 安卓版 v2.8.0
+# 视频提取器 · 安卓版 v2.8.1
 
 抖音 / 快手 / B站 主页与单视频提取、批量下载的安卓客户端，是桌面版（`douyin_daily.py`）的移动端重写实现。
 
 ## 安装
 
-1. 把 `dist_android/video-extractor-2.8.0.apk` 传到手机（数据线 / 网盘 / 微信文件传输助手均可）。装好这一版之后就不用再传了，见下面的“应用内更新”。
+1. 把 `dist_android/video-extractor-2.8.1.apk` 传到手机（数据线 / 网盘 / 微信文件传输助手均可）。装好这一版之后就不用再传了，见下面的“应用内更新”。
 2. 手机上点开安装，首次会提示“未知来源应用”，允许一次即可。
 3. 要求 **Android 7.0（API 24）及以上**，targetSdk 34，arm64 / x86 均可（纯 Java，无原生库）。
 
@@ -55,6 +55,7 @@ APK 用调试密钥签名（CN=Video Extractor），因此系统会显示“未�
 
 ### 变更记录
 
+- v2.8.1：快手的登录地址去掉 `callback` 参数。`https://passport.kuaishou.com/pc/account/login/?sid=…&callback=…` 这种带回调的形式会被风控判成「跳转地址不合法」并顺带触发短信验证；改成裸的 `https://passport.kuaishou.com/pc/account/login/`（实测 37 KB、含 `qrcode` 元素）即可正常显示二维码。
 - v2.8.0：登录页改为直接打开三个平台的**扫码登录页**：抖音 `https://sso.douyin.com/`、快手 `https://passport.kuaishou.com/pc/account/login/?sid=kuaishou.web.cp.api`、B站 `https://passport.bilibili.com/login`。这三个页都是 PC 窄布局（宽度约 400px），桌面 UA 下不会超出屏幕；用手机 App 扫码即可完成登录，Cookie 落到 `.douyin.com` / `.kuaishou.com` / `.bilibili.com`，解析时 `CookieManager` 直接复用。
 - v2.7.1：登录页默认使用**移动端 UA**（移动版布局的登录入口在可视区内，不再被桌面侧栏挤到屏外），并加「手机版 / 桌面版」一键切换；`Updater.check()` 改成 `CompletionService` 命中即返回 —— 任一源报出新版本立刻弹窗，其余任务取消，等待上限 2.6 秒（之前要等全部任务完成）。
 - v2.7.0：`Capture` 改为**在 `shouldInterceptRequest` 里直接取响应体** —— 用页面自己的 `WebResourceRequest.getRequestHeaders()` 加上 `CookieManager` 的 Cookie 发一次请求，把拿到的 JSON 交给解析器，同时把这份字节原样回给页面（页面功能不受影响）。之前是“拦到 URL 再裸重放”，缺 `a_bogus` 需要的 header，返回空 body，表现为 `End of input at character 0 of`。另外：登录页 `setLoadWithOverviewMode(true)` 让整页适配屏宽（登录按钮不再被裁到屏幕外）；封面下载按平台给 Referer（B站必须 `https://www.bilibili.com/`，抖音/快手用移动端 UA）；「去水印」按钮单条链接也改走 `resolveSingle`。
