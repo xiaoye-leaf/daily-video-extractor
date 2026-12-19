@@ -314,11 +314,25 @@ final class Updater {
     /** 下载 APK，返回落盘文件；失败抛 IOException。 */
     static File download(Context context, Info info, CancelToken token,
                          Progress callback) throws IOException {
-        File target = new File(directory(context),
-                "video-extractor-" + info.versionCode + ".apk");
-        if (target.exists() && target.length() > 20000L) {
+        String label = info.versionName == null || info.versionName.isEmpty()
+                ? String.valueOf(info.versionCode) : info.versionName;
+        File dir = directory(context);
+        // 清掉旧版本残留（曾经用 versionCode 命名，索引模式拿不到 code 会全部撞成 0）
+        File[] stale = dir.listFiles();
+        if (stale != null) {
+            for (File file : stale) {
+                if (file.getName().endsWith(".apk")
+                        && !file.getName().contains(label)) {
+                    Publisher.deleteQuietly(file);
+                }
+            }
+        }
+        File target = new File(dir, "video-extractor-" + label + ".apk");
+        if (target.exists() && target.length() > 20000L
+                && label.equals(apkVersionName(context, target))) {
             return target;
         }
+        Publisher.deleteQuietly(target);
         IOException last = null;
         for (String url : info.urls) {
             try {
@@ -332,9 +346,17 @@ final class Updater {
                                 }
                             }
                         });
-                if (target.length() > 20000L) {
-                    return target;
+                if (target.length() <= 20000L) {
+                    continue;
                 }
+                String actual = apkVersionName(context, target);
+                if (!actual.isEmpty() && !actual.equals(label)) {
+                    Publisher.deleteQuietly(target);
+                    last = new IOException("下载到的是 v" + actual
+                            + "，不是 v" + label);
+                    continue;
+                }
+                return target;
             } catch (Exception error) {
                 last = error instanceof IOException
                         ? (IOException) error
@@ -345,6 +367,19 @@ final class Updater {
         throw last == null ? new IOException("下载失败") : last;
     }
 
+    /** 读 APK 包里的 versionName（校验下载到的确实是目标版本）。 */
+    static String apkVersionName(Context context, File apk) {
+        try {
+            android.content.pm.PackageInfo info = context.getPackageManager()
+                    .getPackageArchiveInfo(apk.getAbsolutePath(), 0);
+            if (info == null) {
+                return "";
+            }
+            return info.versionName == null ? "" : info.versionName;
+        } catch (Exception error) {
+            return "";
+        }
+    }
     /** 拉起系统安装器；未授权“安装未知应用”时先跳设置页。 */
     static boolean install(Activity activity, File apk) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
