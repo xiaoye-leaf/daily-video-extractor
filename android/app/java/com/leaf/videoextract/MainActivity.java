@@ -3,6 +3,7 @@ package com.leaf.videoextract;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.DialogInterface;
@@ -86,6 +87,9 @@ public final class MainActivity extends Activity
     private File previewFile;
     private volatile boolean previewReady;
     private Bitmap coverBitmap;
+    private LinearLayout imageGrid;
+    private final java.util.Map<String, Boolean> imagePicks =
+            new java.util.HashMap<String, Boolean>();
     private ImageView coverView;
     private TextView resultTitle;
     private TextView resultStatus;
@@ -160,6 +164,8 @@ public final class MainActivity extends Activity
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(dp(14), dp(12), dp(14), dp(26));
+        body.setClipChildren(false);
+        body.setClipToPadding(false);
         body.addView(buildInputCard(), matchWidth());
         body.addView(buildHistoryRow(), matchWidthTop(10));
         body.addView(buildResultCard(), matchWidthTop(10));
@@ -251,8 +257,10 @@ public final class MainActivity extends Activity
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackgroundResource(R.drawable.card_soft);
-        card.setPadding(dp(14), dp(14), dp(14), dp(12));
+        card.setPadding(dp(14), dp(14), dp(14), dp(18));
         card.setElevation(dp(2));
+        card.setClipChildren(false);
+        card.setClipToPadding(false);
 
         FrameLayout box = new FrameLayout(this);
         box.setBackgroundResource(R.drawable.input_bg);
@@ -510,7 +518,7 @@ public final class MainActivity extends Activity
         button.setText(text);
         button.setAllCaps(false);
         button.setTextSize(13f);
-        button.setTextColor(0xFFFFFFFF);
+        button.setTextColor(getColorStateList(R.color.primary_text));
         button.setTypeface(Typeface.DEFAULT_BOLD);
         button.setBackgroundResource(R.drawable.btn_primary);
         button.setPadding(0, 0, 0, 0);
@@ -541,6 +549,9 @@ public final class MainActivity extends Activity
         button.setPadding(dp(4), 0, dp(4), 0);
         button.setMinWidth(0);
         button.setMinimumWidth(0);
+        button.setMinHeight(0);
+        button.setMinimumHeight(0);
+        button.setStateListAnimator(null);
         return button;
     }
 
@@ -1061,6 +1072,8 @@ public final class MainActivity extends Activity
         row.setBackgroundResource(R.drawable.card_soft);
         row.setPadding(dp(14), dp(12), dp(14), dp(12));
         row.setElevation(dp(2));
+        row.setClipChildren(false);
+        row.setClipToPadding(false);
         TextView label = new TextView(this);
         label.setText("解析记录");
         label.setTextColor(getColor(R.color.text));
@@ -1089,6 +1102,8 @@ public final class MainActivity extends Activity
         resultCard.setPadding(dp(14), dp(12), dp(14), dp(12));
         resultCard.setVisibility(View.GONE);
         resultCard.setElevation(dp(2));
+        resultCard.setClipChildren(false);
+        resultCard.setClipToPadding(false);
 
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
@@ -1229,6 +1244,13 @@ public final class MainActivity extends Activity
         LinearLayout.LayoutParams actionParams = matchWidth();
         actionParams.topMargin = dp(10);
         resultCard.addView(actions, actionParams);
+
+        imageGrid = new LinearLayout(this);
+        imageGrid.setOrientation(LinearLayout.VERTICAL);
+        imageGrid.setVisibility(View.GONE);
+        LinearLayout.LayoutParams gridParams = matchWidth();
+        gridParams.topMargin = dp(12);
+        resultCard.addView(imageGrid, gridParams);
         return resultCard;
     }
 
@@ -1265,7 +1287,17 @@ public final class MainActivity extends Activity
                 ? ("✓ 已解析（" + video.images.size() + " 张图）")
                 : "✓ 已去除水印");
         loadCover(video.cover);
-        preparePreview(video);
+        if (video.isImages()) {
+            if (previewBox != null) {
+                previewBox.setVisibility(View.GONE);
+            }
+            showImageGrid(video);
+        } else {
+            if (imageGrid != null) {
+                imageGrid.setVisibility(View.GONE);
+            }
+            preparePreview(video);
+        }
     }
 
     private void loadCover(final String url) {
@@ -1532,6 +1564,223 @@ public final class MainActivity extends Activity
             toast("播放失败：" + describe(error));
         }
     }
+    /** 图文作品：两列缩略图，可勾选后批量保存。 */
+    private void showImageGrid(final VideoMeta video) {
+        if (imageGrid == null) {
+            return;
+        }
+        imageGrid.removeAllViews();
+        imagePicks.clear();
+        if (video == null || video.images.isEmpty()) {
+            imageGrid.setVisibility(View.GONE);
+            return;
+        }
+        imageGrid.setVisibility(View.VISIBLE);
+        for (String url : video.images) {
+            imagePicks.put(url, Boolean.TRUE);
+        }
+
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView count = new TextView(this);
+        count.setText("共" + video.images.size() + "张图片");
+        count.setTextColor(getColor(R.color.muted));
+        count.setTextSize(12.5f);
+        head.addView(count);
+        head.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        TextView selectAll = new TextView(this);
+        selectAll.setText("全选");
+        selectAll.setTextColor(getColor(R.color.accent_text));
+        selectAll.setTextSize(12.5f);
+        selectAll.setPadding(dp(12), dp(4), dp(12), dp(4));
+        selectAll.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                for (String url : current.images) {
+                    imagePicks.put(url, Boolean.TRUE);
+                }
+                showImageGrid(current);
+            }
+        });
+        head.addView(selectAll);
+        TextView saveAll = new TextView(this);
+        saveAll.setText("保存相册");
+        saveAll.setTextColor(getColor(R.color.accent_text));
+        saveAll.setTextSize(12.5f);
+        saveAll.setTypeface(Typeface.DEFAULT_BOLD);
+        saveAll.setPadding(dp(8), dp(4), 0, dp(4));
+        saveAll.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                saveSelectedImages();
+            }
+        });
+        head.addView(saveAll);
+        LinearLayout.LayoutParams headParams = matchWidth();
+        headParams.topMargin = dp(4);
+        imageGrid.addView(head, headParams);
+
+        int index = 0;
+        while (index < video.images.size()) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            for (int column = 0; column < 2 && index < video.images.size(); column++) {
+                final String url = video.images.get(index);
+                View cell = buildImageCell(url);
+                LinearLayout.LayoutParams cellParams = new LinearLayout.LayoutParams(
+                        0, dp(170), 1f);
+                if (column == 1) {
+                    cellParams.leftMargin = dp(8);
+                }
+                row.addView(cell, cellParams);
+                index++;
+            }
+            if (row.getChildCount() == 1) {
+                View spacer = new View(this);
+                row.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
+            }
+            LinearLayout.LayoutParams rowParams = matchWidth();
+            rowParams.topMargin = dp(8);
+            imageGrid.addView(row, rowParams);
+        }
+    }
+
+    private View buildImageCell(final String url) {
+        FrameLayout cell = new FrameLayout(this);
+        cell.setBackgroundResource(R.drawable.card_bg);
+        cell.setClipChildren(false);
+        ImageView image = new ImageView(this);
+        image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        cell.addView(image, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+        final TextView badge = new TextView(this);
+        badge.setGravity(Gravity.CENTER);
+        badge.setTextSize(11f);
+        badge.setTextColor(0xFFFFFFFF);
+        FrameLayout.LayoutParams badgeParams = new FrameLayout.LayoutParams(
+                dp(22), dp(22));
+        badgeParams.gravity = Gravity.TOP | Gravity.END;
+        badgeParams.setMargins(0, dp(7), dp(7), 0);
+        cell.addView(badge, badgeParams);
+        applyBadge(badge, !Boolean.FALSE.equals(imagePicks.get(url)));
+        cell.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                boolean picked = !Boolean.TRUE.equals(imagePicks.get(url));
+                imagePicks.put(url, picked);
+                applyBadge(badge, picked);
+            }
+        });
+        loadThumb(url, image);
+        return cell;
+    }
+
+    private void applyBadge(TextView badge, boolean picked) {
+        badge.setText(picked ? "✓" : "");
+        badge.setBackgroundResource(picked ? R.drawable.badge_on
+                : R.drawable.badge_off);
+    }
+
+    private void loadThumb(final String url, final ImageView view) {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    File dir = new File(getCacheDir(), "thumb");
+                    if (!dir.exists()) {
+                        dir.mkdirs();
+                    }
+                    File file = new File(dir, "t" + Math.abs(url.hashCode()) + ".img");
+                    if (!file.exists() || file.length() < 256L) {
+                        Net.download(url, file, "https://www.douyin.com/", "",
+                                Net.UA_MOBILE, null, null);
+                    }
+                    BitmapFactory.Options options = new BitmapFactory.Options();
+                    options.inJustDecodeBounds = true;
+                    BitmapFactory.decodeFile(file.getAbsolutePath(), options);
+                    int sample = 1;
+                    while (options.outWidth / sample > 640) {
+                        sample *= 2;
+                    }
+                    options.inJustDecodeBounds = false;
+                    options.inSampleSize = sample;
+                    final Bitmap bitmap = BitmapFactory.decodeFile(
+                            file.getAbsolutePath(), options);
+                    if (bitmap != null) {
+                        ui.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                view.setImageBitmap(bitmap);
+                            }
+                        });
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+        }, "thumb").start();
+    }
+
+    private void saveSelectedImages() {
+        if (current == null || current.images.isEmpty()) {
+            toast("没有可保存的图片");
+            return;
+        }
+        final List<String> picked = new ArrayList<String>();
+        for (String url : current.images) {
+            if (!Boolean.FALSE.equals(imagePicks.get(url))) {
+                picked.add(url);
+            }
+        }
+        if (picked.isEmpty()) {
+            toast("先勾选要保存的图片");
+            return;
+        }
+        final VideoMeta video = current;
+        setStatus("正在保存 " + picked.size() + " 张图片…");
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                int saved = 0;
+                for (int index = 0; index < picked.size(); index++) {
+                    String url = picked.get(index);
+                    File temp = null;
+                    try {
+                        setStatus("正在保存图片 " + (index + 1) + "/" + picked.size());
+                        File dir = new File(getCacheDir(), "image");
+                        if (!dir.exists()) {
+                            dir.mkdirs();
+                        }
+                        String ext = url.contains(".png") ? ".png"
+                                : (url.contains(".webp") ? ".webp" : ".jpg");
+                        temp = new File(dir, "s" + Math.abs(url.hashCode()) + ext);
+                        Net.download(url, temp, "https://www.douyin.com/", "",
+                                Net.UA_MOBILE, null, null);
+                        Publisher.Result result = Publisher.publish(
+                                MainActivity.this, temp,
+                                video.fileName() + "_" + (index + 1) + ext,
+                                Publisher.folderFor("image", video.platform,
+                                        video.author, video.dateStr()), "image");
+                        if (result.error.isEmpty()) {
+                            saved++;
+                        }
+                    } catch (Exception ignored) {
+                    } finally {
+                        Publisher.deleteQuietly(temp);
+                    }
+                }
+                final int done = saved;
+                ui.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        setStatus("已保存 " + done + " 张图片");
+                        toast("已保存 " + done + " 张图片到相册");
+                    }
+                });
+            }
+        }, "save-images").start();
+    }
     private void copyResultTitle() {
         if (current == null) {
             return;
@@ -1551,6 +1800,10 @@ public final class MainActivity extends Activity
     private void saveCurrent() {
         if (current == null) {
             toast("还没有解析结果");
+            return;
+        }
+        if (current.isImages()) {
+            saveSelectedImages();
             return;
         }
         if (previewFile != null && previewFile.exists()
@@ -1806,21 +2059,79 @@ public final class MainActivity extends Activity
     }
 
     private void showUpdateDialog(final Updater.Info info) {
-        String notes = info.notes == null || info.notes.trim().isEmpty()
-                ? "发现新版本，建议更新。" : info.notes.trim();
-        new AlertDialog.Builder(this)
-                .setTitle("发现新版本 v" + info.versionName)
-                .setMessage(notes)
-                .setPositiveButton("立即更新", new DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(DialogInterface dialog, int which) {
-                        downloadUpdate(info);
-                    }
-                })
-                .setNegativeButton("稍后", null)
-                .show();
-    }
+        final Dialog dialog = new Dialog(this);
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackgroundResource(R.drawable.dialog_bg);
+        card.setPadding(dp(22), dp(22), dp(22), dp(16));
 
+        TextView title = new TextView(this);
+        title.setText("发现新版本");
+        title.setTextSize(17f);
+        title.setTextColor(getColor(R.color.text));
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        card.addView(title);
+
+        TextView version = new TextView(this);
+        version.setText("v" + info.versionName);
+        version.setTextSize(12f);
+        version.setTextColor(getColor(R.color.accent_text));
+        version.setTypeface(Typeface.DEFAULT_BOLD);
+        version.setBackgroundResource(R.drawable.pill_soft);
+        version.setPadding(dp(10), dp(3), dp(10), dp(3));
+        LinearLayout.LayoutParams versionParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        versionParams.topMargin = dp(10);
+        card.addView(version, versionParams);
+
+        TextView notes = new TextView(this);
+        String text = info.notes == null || info.notes.trim().isEmpty()
+                ? "建议更新到最新版本。" : info.notes.trim();
+        notes.setText(text);
+        notes.setTextColor(getColor(R.color.muted));
+        notes.setTextSize(12.5f);
+        notes.setLineSpacing(dp(3), 1f);
+        LinearLayout.LayoutParams notesParams = matchWidth();
+        notesParams.topMargin = dp(14);
+        card.addView(notes, notesParams);
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        Button later = ghostButton("稍后");
+        later.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                dialog.dismiss();
+            }
+        });
+        actions.addView(later, new LinearLayout.LayoutParams(0, dp(46), 1f));
+        Button now = primaryButton("立即更新");
+        now.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                dialog.dismiss();
+                downloadUpdate(info);
+            }
+        });
+        LinearLayout.LayoutParams nowParams = new LinearLayout.LayoutParams(
+                0, dp(46), 1.3f);
+        nowParams.leftMargin = dp(10);
+        actions.addView(now, nowParams);
+        LinearLayout.LayoutParams actionParams = matchWidth();
+        actionParams.topMargin = dp(20);
+        card.addView(actions, actionParams);
+
+        dialog.setContentView(card);
+        dialog.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(
+                    new android.graphics.drawable.ColorDrawable(0x00000000));
+            int width = (int) (getResources().getDisplayMetrics().widthPixels * 0.86f);
+            dialog.getWindow().setLayout(width,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+    }
     private void downloadUpdate(final Updater.Info info) {
         setStatus("正在下载更新 v" + info.versionName + "…");
         log("开始下载更新 v" + info.versionName);

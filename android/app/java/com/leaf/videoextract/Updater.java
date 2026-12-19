@@ -66,50 +66,74 @@ final class Updater {
         }
     }
 
-    /** 阻塞调用，请放在后台线程。拿不到索引时抛 IOException。 */
+    /** 阻塞调用，请放在后台线程：四个镜像并行取，最多等 9 秒，取版本号最高的。 */
     static Info check() throws IOException {
-        IOException last = null;
+        java.util.concurrent.ExecutorService pool =
+                java.util.concurrent.Executors.newFixedThreadPool(INDEX_URLS.length);
+        java.util.List<java.util.concurrent.Future<Info>> futures =
+                new ArrayList<java.util.concurrent.Future<Info>>();
+        for (final String base : INDEX_URLS) {
+            futures.add(pool.submit(new java.util.concurrent.Callable<Info>() {
+                @Override
+                public Info call() {
+                    return fetchOne(base);
+                }
+            }));
+        }
         Info best = null;
-        for (String base : INDEX_URLS) {
+        IOException last = null;
+        long deadline = System.currentTimeMillis() + 9000L;
+        for (java.util.concurrent.Future<Info> future : futures) {
+            long wait = Math.max(1L, deadline - System.currentTimeMillis());
             try {
-                String bust = base + (base.contains("?") ? "&" : "?")
-                        + "t=" + (System.currentTimeMillis() / 60000L);
-                String body = Net.getText(bust, null, "", Net.UA_PC);
-                JSONObject root = new JSONObject(body.trim());
-                Info info = new Info();
-                info.versionCode = root.optInt("versionCode", 0);
-                info.versionName = root.optString("versionName", "");
-                info.notes = root.optString("notes", "");
-                JSONArray list = root.optJSONArray("urls");
-                if (list != null) {
-                    for (int index = 0; index < list.length(); index++) {
-                        String url = list.optString(index, "");
-                        if (!url.isEmpty()) {
-                            info.urls.add(url);
-                        }
-                    }
-                }
-                String single = root.optString("url", "");
-                if (!single.isEmpty() && !info.urls.contains(single)) {
-                    info.urls.add(single);
-                }
-                if (info.versionCode <= 0 || info.urls.isEmpty()) {
-                    throw new IOException("update.json 内容不完整");
-                }
-                if (best == null || info.versionCode > best.versionCode) {
+                Info info = future.get(wait, java.util.concurrent.TimeUnit.MILLISECONDS);
+                if (info != null && (best == null
+                        || info.versionCode > best.versionCode)) {
                     best = info;
                 }
             } catch (Exception error) {
-                last = new IOException(error.getMessage() == null
-                        ? error.getClass().getSimpleName() : error.getMessage());
+                future.cancel(true);
+                last = new IOException(error.getClass().getSimpleName());
             }
         }
+        pool.shutdownNow();
         if (best != null) {
             return best;
         }
         throw last == null ? new IOException("没有可用的更新地址") : last;
     }
 
+    private static Info fetchOne(String base) {
+        try {
+            String bust = base + (base.contains("?") ? "&" : "?")
+                    + "t=" + (System.currentTimeMillis() / 60000L);
+            String body = Net.getText(bust, null, "", Net.UA_PC);
+            JSONObject root = new JSONObject(body.trim());
+            Info info = new Info();
+            info.versionCode = root.optInt("versionCode", 0);
+            info.versionName = root.optString("versionName", "");
+            info.notes = root.optString("notes", "");
+            JSONArray list = root.optJSONArray("urls");
+            if (list != null) {
+                for (int index = 0; index < list.length(); index++) {
+                    String url = list.optString(index, "");
+                    if (!url.isEmpty()) {
+                        info.urls.add(url);
+                    }
+                }
+            }
+            String single = root.optString("url", "");
+            if (!single.isEmpty() && !info.urls.contains(single)) {
+                info.urls.add(single);
+            }
+            if (info.versionCode <= 0 || info.urls.isEmpty()) {
+                return null;
+            }
+            return info;
+        } catch (Exception error) {
+            return null;
+        }
+    }
     static File directory(Context context) {
         File dir = new File(context.getCacheDir(), "updates");
         if (!dir.exists()) {
