@@ -87,11 +87,15 @@ public final class Parsers {
             JSONObject root = new JSONObject(json);
             String title = root.optString("title", "");
             JSONArray images = root.optJSONArray("images");
-            if (images == null || images.length() == 0) {
+            String media = root.optString("video", "");
+            if ((images == null || images.length() == 0) && media.isEmpty()) {
                 return page;
             }
             VideoMeta video = new VideoMeta();
-            video.platform = "douyin";
+            video.platform = "dom";
+            if (!media.isEmpty() && media.startsWith("http")) {
+                video.urls.add(media);
+            }
             video.desc = title;
             video.id = "dom" + Math.abs(title.hashCode());
             for (int index = 0; index < images.length() && index < 40; index++) {
@@ -100,7 +104,16 @@ public final class Parsers {
                     video.images.add(url);
                 }
             }
+            if (!video.images.isEmpty() && video.urls.isEmpty()) {
+                video.shareUrl = "";
+            }
+            if (!video.images.isEmpty() && video.urls.isEmpty() && video.urls.isEmpty()) {
+                // 纯图集
+            }
             if (!video.images.isEmpty()) {
+                video.cover = video.images.get(0);
+            }
+            if (!video.urls.isEmpty() || !video.images.isEmpty()) {
                 page.items.add(video);
             }
         } catch (Exception ignored) {

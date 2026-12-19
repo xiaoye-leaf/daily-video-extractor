@@ -302,8 +302,8 @@ public final class MainActivity extends Activity
                 openLogin();
             }
         });
-        header.addView(buttonLogin, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(32)));
+        buttonLogin.setVisibility(View.GONE);
+        header.addView(buttonLogin, new LinearLayout.LayoutParams(0, 0));
         return header;
     }
 
@@ -356,7 +356,7 @@ public final class MainActivity extends Activity
         card.addView(box, matchWidth());
 
         TextView tip = new TextView(this);
-        tip.setText("可整段粘贴分享口令；抖音单视频免登录，主页作品需先在“登录”里登录");
+        tip.setText("可整段粘贴分享口令；支持抖音、快手、B站链接");
         tip.setTextColor(getColor(R.color.faint));
         tip.setTextSize(10.5f);
         card.addView(tip, matchWidthTop(6));
@@ -2212,7 +2212,7 @@ public final class MainActivity extends Activity
                         if (!page.error.isEmpty() || page.items.isEmpty()) {
                             String message = page.error.isEmpty() ? "没有作品数据" : page.error;
                             log("这条响应不是作品详情，继续等下一个："
-                                    + body.substring(0, Math.min(80, body.length())));
+                                    + body.substring(0, Math.min(300, body.length())));
                             if (message.contains("人机验证")) {
                                 promptLogin("https://passport.kuaishou.com/pc/account/login/",
                                         "快手要求过一次人机验证，请在登录页完成后再试。");

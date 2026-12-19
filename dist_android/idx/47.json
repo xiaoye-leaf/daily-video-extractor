@@ -1,0 +1,5 @@
+{
+  "versionCode": 47,
+  "versionName": "3.5.1",
+  "notes": "v3.5.1\n1. 撤掉登录按钮（抖音图文需要登录也拿不到数据，实测确认）\n2. DOM 通道支持 og:video / og:image / srcset\n3. 快手：reco 兜底 + 日志窗口放宽到 300 字符"
+}

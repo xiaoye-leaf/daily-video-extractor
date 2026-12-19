@@ -1,11 +1,11 @@
 {
-  "versionCode": 45,
-  "versionName": "3.4.2",
-  "notes": "v3.4.2\n1. 快手：visionVideoDetail 拿不到时改用 visionShortVideoReco.feeds 里匹配的作品数据\n2. DOM 抓取支持快手/B站图床（kwaicdn/yximgs/kwimgs/hdslb）+ video poster",
+  "versionCode": 47,
+  "versionName": "3.5.1",
+  "notes": "v3.5.1\n1. 撤掉登录按钮（抖音图文需要登录也拿不到数据，实测确认）\n2. DOM 通道支持 og:video / og:image / srcset\n3. 快手：reco 兜底 + 日志窗口放宽到 300 字符",
   "urls": [
-    "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.4.2.apk",
-    "https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.4.2.apk",
-    "https://cdn.jsdelivr.net/gh/xiaoye-leaf/daily-video-extractor@main/dist_android/video-extractor-3.4.2.apk"
+    "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.5.1.apk",
+    "https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.5.1.apk",
+    "https://cdn.jsdelivr.net/gh/xiaoye-leaf/daily-video-extractor@main/dist_android/video-extractor-3.5.1.apk"
   ],
-  "url": "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.4.2.apk"
+  "url": "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.5.1.apk"
 }

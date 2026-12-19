@@ -45,15 +45,24 @@ final class PageBridge {
 
     /** 页面渲染完成后直接读 DOM，绕开被风控的详情接口。 */
     private static final String DOM_JS =
-            "(function(){var out={title:'',images:[]};try{"
-            + "var t=document.title||'';out.title=t.replace(/\\s*-\\s*抖音\\s*$/,'').trim();"
-            + "var seen={};var list=document.querySelectorAll('img');"
+            "(function(){var out={title:'',images:[],video:''};try{"
+            + "var t=document.title||'';out.title=t.replace(/\\s*-\\s*(抖音|快手|哔哩哔哩)\\s*$/,'').trim();"
+            + "function meta(p){var m=document.querySelector('meta[property=\\''+p+'\\'']')||"
+            + "document.querySelector('meta[name=\\''+p+'\\'']');return m?(m.content||''):'';}"
+            + "out.video=meta('og:video')||meta('og:video:url')||meta('og:video:secure_url')||'';"
+            + "var cov=meta('og:image')||meta('og:image:url');if(cov){out.images.push(cov);}"
+            + "var vs=document.querySelectorAll('video');"
+            + "for(var k=0;k<vs.length;k++){var srcV=vs[k].currentSrc||vs[k].src||'';"
+            + "if(!out.video&&srcV&&srcV.indexOf('blob:')!==0){out.video=srcV;}"
+            + "var p2=vs[k].poster||'';if(p2&&out.images.indexOf(p2)<0){out.images.push(p2);}}"
+            + "var list=document.querySelectorAll('img');"
             + "for(var i=0;i<list.length;i++){var el=list[i];"
-            + "var src=el.currentSrc||el.src||'';if(!src){continue;}"
-            + "if(src.indexOf('douyinpic')<0&&src.indexOf('byteimg')<0&&src.indexOf('kwaicdn')<0&&src.indexOf('yximgs')<0&&src.indexOf('kwimgs')<0&&src.indexOf('hdslb')<0){continue;}"
+            + "var s=el.currentSrc||el.src||el.getAttribute('data-src')||'';"
+            + "if(!s){continue;}"
+            + "if(s.indexOf('data:')===0||s.indexOf('blob:')===0){continue;}"
             + "if((el.naturalWidth||0)<300||(el.naturalHeight||0)<300){continue;}"
-            + "var key=src.split('~')[0];if(seen[key]){continue;}seen[key]=1;"
-            + "out.images.push(src);}var vs=document.querySelectorAll('video');for(var k=0;k<vs.length;k++){var p=vs[k].poster||'';if(p&&out.images.indexOf(p)<0){out.images.push(p);}}}catch(e){}return JSON.stringify(out);})()";
+            + "if(out.images.indexOf(s)<0){out.images.push(s);}}}catch(e){}"
+            + "return JSON.stringify(out);})()";
 
     private final WebView web;
     private final String pattern;
