@@ -1,0 +1,30 @@
+{
+  "data": {
+    "visionVideoDetail": {
+      "status": 1,
+      "type": "photo",
+      "author": {
+        "id": "3xabc",
+        "name": "A8在逃车主"
+      },
+      "photo": {
+        "id": "3xsg9irxtv5n3ra",
+        "caption": "你还在怪我吗 我不应该祝你永远幸福",
+        "duration": 85000,
+        "photoUrl": "https://v1.kwaicdn.com/upic/abc.mp4?tag=1",
+        "photoH265Url": "https://v1.kwaicdn.com/upic/abc_h265.mp4?tag=1",
+        "manifest": {
+          "adaptionSet": [
+            {
+              "representation": [
+                {
+                  "url": "https://v1.kwaicdn.com/upic/abc_manifest.mp4"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  }
+}

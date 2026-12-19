@@ -116,6 +116,23 @@ public final class Parsers {
                 }
             }
         }
+        // 图文作品在网页接口里叫 image_infos：{"url_list": [...]}
+        JSONArray infos = item.optJSONArray("image_infos");
+        if (infos != null) {
+            for (int index = 0; index < infos.length(); index++) {
+                JSONObject info = infos.optJSONObject(index);
+                if (info == null) {
+                    continue;
+                }
+                String url = firstUrl(objectUrls(info));
+                if (url.isEmpty()) {
+                    url = info.optString("url", "");
+                }
+                if (!url.isEmpty() && !video.images.contains(url)) {
+                    video.images.add(url);
+                }
+            }
+        }
         if (video.urls.isEmpty() && video.images.isEmpty()) {
             return null;
         }

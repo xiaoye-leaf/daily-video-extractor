@@ -1,10 +1,10 @@
-# 视频提取器 · 安卓版 v2.9.2
+# 视频提取器 · 安卓版 v3.0.0
 
 抖音 / 快手 / B站 主页与单视频提取、批量下载的安卓客户端，是桌面版（`douyin_daily.py`）的移动端重写实现。
 
 ## 安装
 
-1. 把 `dist_android/video-extractor-2.9.2.apk` 传到手机（数据线 / 网盘 / 微信文件传输助手均可）。装好这一版之后就不用再传了，见下面的“应用内更新”。
+1. 把 `dist_android/video-extractor-3.0.0.apk` 传到手机（数据线 / 网盘 / 微信文件传输助手均可）。装好这一版之后就不用再传了，见下面的“应用内更新”。
 2. 手机上点开安装，首次会提示“未知来源应用”，允许一次即可。
 3. 要求 **Android 7.0（API 24）及以上**，targetSdk 34，arm64 / x86 均可（纯 Java，无原生库）。
 
@@ -55,6 +55,7 @@ APK 用调试密钥签名（CN=Video Extractor），因此系统会显示“未�
 
 ### 变更记录
 
+- v3.0.0：抖音图文作品解析补上 `image_infos` 字段（网页接口里图集用的是这个键，不是 `images`），图文现在能出图。同时引入自动化解析测试：`android/test.ps1` 在普通 JVM 上编译 `Parsers.java` + `VideoMeta.java`，用 `android/test/fixtures/` 里的真实响应结构跑 19 项断言（抖音视频/图文、快手详情/评论、B站 view），全部通过才继续打包。
 - v2.9.2：`PageBridge.Listener.onJson` 改为返回 `boolean`，表示“这份数据够用了”。快手页面会连续发多个 graphql 请求（`visionCommentList` 评论、`visionVideoDetail` 详情……），之前拿到第一个就 `done = true`，于是总是解析到评论那份数据，报「快手接口没有返回作品数据」。现在只有解析出作品才停止，否则继续轮询下一个响应；抖音详情同理。
 - v2.9.1：修掉「登录页显示已登录、主界面仍弹需要登录」。原因是 `MainActivity` 里还留着一个只看 `kuaishou.server.web_st` 的旧判定，现在统一走 `CookieJar.loggedIn()`。另外快手的**预检查改成软提示**：不再提前拦下来弹窗，直接尝试解析，只有截到的响应真的是人机验证（`result:400002`）才提示去登录 —— 预检查天然容易误判，改成事后判定。
 - v2.9.0：登录状态判定与持久化加强。新增 `CookieJar`：登录页每次 flush 时把三个平台的 Cookie 各存一份到 `SharedPreferences`；`LoginActivity` 启动时先把快照写回 `CookieManager`（系统清理掉也能恢复），`Net.cookieFor()` 在浏览器 Cookie 为空时自动用快照兜底。判定改成多标记：快手认 `kuaishou.server.web_st` / `kuaishou.server.web_ph` / `userId` / `passToken` 任一，抖音认 `sessionid` / `sessionid_ss`；状态行每 1.5 秒自动刷新。
@@ -124,6 +125,13 @@ App 启动时（以及点右上角「更新」时）会去拉 `update.json`，�
 
 ## 构建（源码）
 
+跑解析测试（不需要模拟器，纯 JVM）：
+
+```powershell
+powershell -NoProfile -File android/test.ps1
+```
+
+打包：
 需要 JDK 17 + Android SDK（platform 34 + build-tools 34.0.0），不需要 Gradle，也不依赖 AndroidX：
 
 ```powershell

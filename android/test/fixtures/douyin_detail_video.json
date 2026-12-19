@@ -1,0 +1,24 @@
+{
+  "aweme_detail": {
+    "aweme_id": "7720688705438836387",
+    "desc": "现在你才不幸福",
+    "create_time": 1797600000,
+    "author": {
+      "nickname": "醒不了的星期八"
+    },
+    "video": {
+      "duration": 10800,
+      "play_addr": {
+        "url_list": [
+          "https://aweme.snssdk.com/aweme/v1/play/?video_id=v0300",
+          "https://v3-dy.douyinvod.com/abc"
+        ]
+      },
+      "cover": {
+        "url_list": [
+          "https://p3-sign.douyinpic.com/cover.jpeg"
+        ]
+      }
+    }
+  }
+}

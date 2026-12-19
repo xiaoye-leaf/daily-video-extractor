@@ -1,0 +1,23 @@
+{
+  "aweme_detail": {
+    "aweme_id": "7720688705438836399",
+    "desc": "图文作品测试",
+    "create_time": 1797600000,
+    "author": {
+      "nickname": "醒不了的星期八"
+    },
+    "image_infos": [
+      {
+        "url_list": [
+          "https://p26-sign.douyinpic.com/img1.webp",
+          "https://p26-sign.douyinpic.com/img1b.webp"
+        ]
+      },
+      {
+        "url_list": [
+          "https://p26-sign.douyinpic.com/img2.webp"
+        ]
+      }
+    ]
+  }
+}
