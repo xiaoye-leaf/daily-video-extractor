@@ -19,9 +19,10 @@ public final class LoginActivity extends Activity {
 
     private static final String[] TABS = {"抖音", "快手", "B站"};
     private static final String[] URLS = {
-            "https://www.douyin.com/",
-            "https://www.kuaishou.com/",
-            "https://www.bilibili.com/",
+            "https://sso.douyin.com/",
+            "https://passport.kuaishou.com/pc/account/login/?sid=kuaishou.web.cp.api"
+                    + "&callback=https%3A%2F%2Fwww.kuaishou.com",
+            "https://passport.bilibili.com/login",
     };
 
     private WebView web;
@@ -106,7 +107,8 @@ public final class LoginActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT));
 
         TextView tip = new TextView(this);
-        tip.setText("登录成功后按「返回」回到提取器；Cookie 保存在本机。页面可以双指缩放、上下滑动。");
+        tip.setText("这里显示的是扫码登录页：用手机 App 扫二维码即可。"
+                + "登录成功后按「返回」回到提取器，Cookie 保存在本机。");
         tip.setTextColor(getColor(R.color.muted));
         tip.setTextSize(11.5f);
         tip.setPadding(dp(12), 0, dp(12), dp(8));
@@ -117,13 +119,14 @@ public final class LoginActivity extends Activity {
         web = new WebView(this);
         Capture.prepare(web);
         WebSettings settings = web.getSettings();
-        settings.setUserAgentString(Net.UA_MOBILE);
+        settings.setUserAgentString(Net.UA_PC);
         settings.setUseWideViewPort(true);
         settings.setLoadWithOverviewMode(true);
         settings.setSupportZoom(true);
         settings.setBuiltInZoomControls(true);
         settings.setDisplayZoomControls(false);
         settings.setTextZoom(110);
+        settings.setTextZoom(100);
         web.setInitialScale(0);
         web.setWebViewClient(new WebViewClient());
         root.addView(web, new LinearLayout.LayoutParams(
