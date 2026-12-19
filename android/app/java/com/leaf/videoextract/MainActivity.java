@@ -125,7 +125,7 @@ public final class MainActivity extends Activity
         }
         checkAudio.setChecked(store.audioOnly());
         askPermissions();
-        log("应用已启动 v1.2.0：支持应用内检查更新。");
+        log("应用已启动 v" + Updater.localVersionName(this) + "。");
         autoCheckUpdate();
     }
 
@@ -326,6 +326,8 @@ public final class MainActivity extends Activity
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         buttonRead = primaryButton("去水印");
+        actions.setClipChildren(false);
+        actions.setClipToPadding(false);
         buttonRead.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View view) {
@@ -411,10 +413,14 @@ public final class MainActivity extends Activity
     private View buildListSection() {
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
+        column.setClipChildren(false);
+        column.setClipToPadding(false);
 
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setClipChildren(false);
+        head.setClipToPadding(false);
         TextView title = new TextView(this);
         title.setText("解析记录");
         title.setTextColor(getColor(R.color.text));
@@ -523,7 +529,7 @@ public final class MainActivity extends Activity
         button.setBackgroundResource(R.drawable.btn_primary);
         button.setPadding(0, 0, 0, 0);
         button.setStateListAnimator(null);
-        button.setElevation(dp(3));
+        button.setElevation(dp(2));
         return button;
     }
 
@@ -1223,6 +1229,8 @@ public final class MainActivity extends Activity
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         Button saveCoverButton = ghostButton("保存封面");
+        actions.setClipChildren(false);
+        actions.setClipToPadding(false);
         saveCoverButton.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View view) {
