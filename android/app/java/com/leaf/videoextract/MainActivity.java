@@ -2147,6 +2147,8 @@ public final class MainActivity extends Activity
     private void resolveDouyinViaPage(final String id) {
         setStatus("正在用浏览器读取抖音作品…");
         log("改用浏览器读取（aweme/detail）…");
+        CookieJar.syncDouyinSession();
+        log("Cookie：" + CookieJar.diagnose());
         PageBridge.run(web, "https://www.douyin.com/note/" + id,
                 "aweme/detail", Net.UA_MOBILE, new PageBridge.Listener() {
                     @Override
@@ -2618,6 +2620,9 @@ public final class MainActivity extends Activity
 
     private void log(String message) {
         String line = message == null ? "" : message.trim();
+        if (!line.isEmpty()) {
+            android.util.Log.i("VXAPP", line);
+        }
         if (line.isEmpty() || textLog == null) {
             return;
         }

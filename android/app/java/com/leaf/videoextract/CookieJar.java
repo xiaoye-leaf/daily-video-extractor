@@ -107,6 +107,47 @@ final class CookieJar {
         }
     }
 
+    /** 诊断：列出几个域下现有的 Cookie 名字。 */
+    static String diagnose() {
+        StringBuilder builder = new StringBuilder();
+        builder.append("www.douyin: ").append(names("https://www.douyin.com"));
+        builder.append(" | sso.douyin: ").append(names("https://sso.douyin.com"));
+        builder.append(" | kuaishou: ").append(names("https://www.kuaishou.com"));
+        builder.append(" | bilibili: ").append(names("https://www.bilibili.com"));
+        return builder.toString();
+    }
+
+    private static String names(String host) {
+        String cookie = read(host);
+        if (cookie.isEmpty()) {
+            return "空";
+        }
+        StringBuilder builder = new StringBuilder();
+        for (String part : cookie.split(";")) {
+            String item = part.trim();
+            int eq = item.indexOf('=');
+            String name = eq > 0 ? item.substring(0, eq) : item;
+            if (name.isEmpty()) {
+                continue;
+            }
+            builder.append(name).append(' ');
+        }
+        String text = builder.toString().trim();
+        return text.isEmpty() ? "空" : text;
+    }
+
+    /** 短信登录可能把会话种在 sso.douyin.com，复制到 www.douyin.com。 */
+    static void syncDouyinSession() {
+        String sso = read("https://sso.douyin.com");
+        if (sso.isEmpty()) {
+            return;
+        }
+        String www = read(HOST_DOUYIN);
+        if (www.contains("sessionid=")) {
+            return;
+        }
+        seed(HOST_DOUYIN, sso);
+    }
     /** 判定某平台是否已登录：先看 CookieManager，再看快照。 */
     static boolean loggedIn(String platform, String... markers) {
         String live = read(hostOf(platform));

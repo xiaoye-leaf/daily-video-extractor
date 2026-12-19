@@ -1,11 +1,11 @@
 {
-  "versionCode": 39,
-  "versionName": "3.2.2",
-  "notes": "v3.2.2\n1. 修复 Cookie 快照盖掉刚登录会话的问题（只在浏览器完全没有 Cookie 时才回填）\n2. 抖音图文 403 时明确提示登录",
+  "versionCode": 41,
+  "versionName": "3.3.1",
+  "notes": "v3.3.1\n1. 应用日志同步输出到 logcat（tag VXAPP），排查不用再截图\n2. Cookie 诊断：解析前打印四个域的 Cookie 名字\n3. 短信登录后 sso.douyin.com 的会话自动同步到 www.douyin.com",
   "urls": [
-    "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.2.2.apk",
-    "https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.2.2.apk",
-    "https://cdn.jsdelivr.net/gh/xiaoye-leaf/daily-video-extractor@main/dist_android/video-extractor-3.2.2.apk"
+    "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.3.1.apk",
+    "https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.3.1.apk",
+    "https://cdn.jsdelivr.net/gh/xiaoye-leaf/daily-video-extractor@main/dist_android/video-extractor-3.3.1.apk"
   ],
-  "url": "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.2.2.apk"
+  "url": "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.3.1.apk"
 }
