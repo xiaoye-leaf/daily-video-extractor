@@ -1,10 +1,10 @@
-# 视频提取器 · 安卓版 v2.8.2
+# 视频提取器 · 安卓版 v2.9.0
 
 抖音 / 快手 / B站 主页与单视频提取、批量下载的安卓客户端，是桌面版（`douyin_daily.py`）的移动端重写实现。
 
 ## 安装
 
-1. 把 `dist_android/video-extractor-2.8.2.apk` 传到手机（数据线 / 网盘 / 微信文件传输助手均可）。装好这一版之后就不用再传了，见下面的“应用内更新”。
+1. 把 `dist_android/video-extractor-2.9.0.apk` 传到手机（数据线 / 网盘 / 微信文件传输助手均可）。装好这一版之后就不用再传了，见下面的“应用内更新”。
 2. 手机上点开安装，首次会提示“未知来源应用”，允许一次即可。
 3. 要求 **Android 7.0（API 24）及以上**，targetSdk 34，arm64 / x86 均可（纯 Java，无原生库）。
 
@@ -55,6 +55,7 @@ APK 用调试密钥签名（CN=Video Extractor），因此系统会显示“未�
 
 ### 变更记录
 
+- v2.9.0：登录状态判定与持久化加强。新增 `CookieJar`：登录页每次 flush 时把三个平台的 Cookie 各存一份到 `SharedPreferences`；`LoginActivity` 启动时先把快照写回 `CookieManager`（系统清理掉也能恢复），`Net.cookieFor()` 在浏览器 Cookie 为空时自动用快照兜底。判定改成多标记：快手认 `kuaishou.server.web_st` / `kuaishou.server.web_ph` / `userId` / `passToken` 任一，抖音认 `sessionid` / `sessionid_ss`；状态行每 1.5 秒自动刷新。
 - v2.8.2：修掉「登录后返回就掉了」的问题。`CookieManager` 的持久化是异步的，原来 `onDestroy` 里直接 `web.destroy()`，Cookie 还没落盘就被丢了；现在 `onPageFinished`、`onPause`、`onDestroy` 三处都调用 `CookieManager.getInstance().flush()`。登录页顶部新增状态行（`抖音 已登录 · 快手 未登录 · B站 已登录`），扫码确认后当场就能看到变化，再按返回。
 - v2.8.1：快手的登录地址去掉 `callback` 参数。`https://passport.kuaishou.com/pc/account/login/?sid=…&callback=…` 这种带回调的形式会被风控判成「跳转地址不合法」并顺带触发短信验证；改成裸的 `https://passport.kuaishou.com/pc/account/login/`（实测 37 KB、含 `qrcode` 元素）即可正常显示二维码。
 - v2.8.0：登录页改为直接打开三个平台的**扫码登录页**：抖音 `https://sso.douyin.com/`、快手 `https://passport.kuaishou.com/pc/account/login/?sid=kuaishou.web.cp.api`、B站 `https://passport.bilibili.com/login`。这三个页都是 PC 窄布局（宽度约 400px），桌面 UA 下不会超出屏幕；用手机 App 扫码即可完成登录，Cookie 落到 `.douyin.com` / `.kuaishou.com` / `.bilibili.com`，解析时 `CookieManager` 直接复用。

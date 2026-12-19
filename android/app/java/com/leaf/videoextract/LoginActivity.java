@@ -28,6 +28,15 @@ public final class LoginActivity extends Activity {
     private WebView web;
     private Button[] tabButtons = new Button[3];
     private TextView stateView;
+    private final android.os.Handler handler =
+            new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable stateTick = new Runnable() {
+        @Override
+        public void run() {
+            refreshState();
+            handler.postDelayed(this, 1500L);
+        }
+    };
 
     @Override
     protected void attachBaseContext(Context base) {
@@ -37,6 +46,8 @@ public final class LoginActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        CookieJar.init(this);
+        CookieJar.restoreToWebView();
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(getColor(R.color.bg));
@@ -200,6 +211,7 @@ public final class LoginActivity extends Activity {
             CookieManager.getInstance().flush();
         } catch (Exception ignored) {
         }
+        CookieJar.capture();
     }
 
     private boolean hasCookie(String host, String marker) {
@@ -215,11 +227,12 @@ public final class LoginActivity extends Activity {
         if (stateView == null) {
             return;
         }
-        String douyin = hasCookie("https://www.douyin.com", "sessionid")
+        String douyin = CookieJar.loggedIn("douyin", "sessionid", "sessionid_ss")
                 ? "抖音 已登录" : "抖音 未登录";
-        String kuaishou = hasCookie("https://www.kuaishou.com", "kuaishou.server.web_st")
+        String kuaishou = CookieJar.loggedIn("kuaishou",
+                "kuaishou.server.web_st", "kuaishou.server.web_ph", "userId", "passToken")
                 ? "快手 已登录" : "快手 未登录";
-        String bilibili = hasCookie("https://www.bilibili.com", "SESSDATA")
+        String bilibili = CookieJar.loggedIn("bilibili", "SESSDATA")
                 ? "B站 已登录" : "B站 未登录";
         stateView.setText(douyin + "  ·  " + kuaishou + "  ·  " + bilibili);
     }
@@ -228,12 +241,14 @@ public final class LoginActivity extends Activity {
     protected void onPause() {
         super.onPause();
         flushCookies();
+        handler.removeCallbacks(stateTick);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         refreshState();
+        handler.postDelayed(stateTick, 1500L);
     }
     @Override
     public void onBackPressed() {

@@ -37,9 +37,12 @@ public final class Net {
         try {
             CookieManager manager = CookieManager.getInstance();
             String cookie = manager.getCookie(url);
-            return cookie == null ? "" : cookie;
+            if (cookie != null && !cookie.isEmpty()) {
+                return cookie;
+            }
+            return CookieJar.fallbackFor(url);
         } catch (Throwable error) {
-            return "";
+            return CookieJar.fallbackFor(url);
         }
     }
 

@@ -132,6 +132,8 @@ public final class MainActivity extends Activity
         // 主题在 attachBaseContext 里已经按设置覆写过 uiMode
         store = new Store(this);
         historyStore = new HistoryStore(this);
+        CookieJar.init(this);
+        CookieJar.restoreToWebView();
         buildUi();
         String last = store.lastUrl();
         if (!last.isEmpty()) {
