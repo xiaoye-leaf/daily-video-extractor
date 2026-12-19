@@ -3,6 +3,17 @@
 
 v1.9 起支持并发下载、断点续传、仅音频、封面保存、深浅色主题、列表搜索排序与 CSV 导出。
 
+
+## 安卓版（APK）
+
+同一套功能的手机客户端：`dist_android/video-extractor-1.1.1.apk`（约 61 KB，Android 7.0+，纯 Java 无原生库）。
+
+ - 抖音单视频：解析 `iesdouyin` 分享页拿 `play_addr`（`playwm→play`），**免登录**；主页仍走 WebView 拦截
+- B站：wbi 签名直连 API，主页自动分页；登录后可取 DASH 1080P 并用 MediaMuxer 合并
+- 快手：单视频解析页面 Apollo 数据；主页只支持首屏
+- 并发下载、断点续传、仅音频（m4a）、图文保存、搜索/日期筛选/重试失败，保存到 `Movies/视频提取器/`
+
+源码、构建脚本和已知限制见 [android/README.md](android/README.md)。构建不需要 Gradle：`aapt2 → javac → d8 → zipalign → apksigner`，一条 `powershell -File android/build.ps1` 出包。
 ## 支持平台
 
 - 抖音作者：`https://www.douyin.com/user/MS4wLjAB...`

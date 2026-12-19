@@ -1,0 +1,11 @@
+{
+  "versionCode": 4,
+  "versionName": "1.2.0",
+  "notes": "v1.2.0\n1. 界面精简：大输入框 + 一键粘贴 + 单一主按钮\n2. 新增应用内检查更新，之后不用再手动传包\n3. 修复分享口令（5.33 复制打开抖音…）识别失败",
+  "urls": [
+    "https://cdn.jsdelivr.net/gh/xiaoye-leaf/daily-video-extractor@main/dist_android/video-extractor-1.2.0.apk",
+    "https://gcore.jsdelivr.net/gh/xiaoye-leaf/daily-video-extractor@main/dist_android/video-extractor-1.2.0.apk",
+    "https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-1.2.0.apk"
+  ],
+  "url": "https://cdn.jsdelivr.net/gh/xiaoye-leaf/daily-video-extractor@main/dist_android/video-extractor-1.2.0.apk"
+}

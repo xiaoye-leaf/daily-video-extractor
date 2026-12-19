@@ -19,6 +19,8 @@ venv/
 .backup_v181/
 build/
 dist/
+android/build/
+*.idsig
 *.spec.bak
 assets/icon_preview.png
 

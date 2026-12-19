@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">视频提取器</string>
+    <string name="hint_url">粘贴主页链接或 sec_uid</string>
+    <string name="hint_links">每行一个视频链接 / 短链 / 分享文案</string>
+    <string name="hint_search">搜索标题 / 日期 / 状态</string>
+    <string name="mode_author">UP主主页</string>
+    <string name="mode_links">视频链接</string>
+</resources>
