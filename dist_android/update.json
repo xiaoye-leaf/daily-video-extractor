@@ -1,11 +1,11 @@
 {
-  "versionCode": 50,
-  "versionName": "3.6.1",
-  "notes": "v3.6.1\n1. 网页版默认走移动版 UA，页面轻很多，加载明显变快\n2. 缓存改成本地优先（复访很快）\n3. 工具栏两行：返回/地址/打开，停止/省流/电脑版\n4. 省流模式可关图片；停止可中断加载；加载失败会提示，进度条 12 秒自动隐藏",
+  "versionCode": 51,
+  "versionName": "3.6.2",
+  "notes": "v3.6.2\n1. 更新检测改成指数探测+二分查找，落后多少版都能一次跳到最新\n2. 旧版本每次只读下一个版本号，所以之前是一版一版更新",
   "urls": [
-    "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.6.1.apk",
-    "https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.6.1.apk",
-    "https://cdn.jsdelivr.net/gh/xiaoye-leaf/daily-video-extractor@main/dist_android/video-extractor-3.6.1.apk"
+    "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.6.2.apk",
+    "https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.6.2.apk",
+    "https://cdn.jsdelivr.net/gh/xiaoye-leaf/daily-video-extractor@main/dist_android/video-extractor-3.6.2.apk"
   ],
-  "url": "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.6.1.apk"
+  "url": "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.6.2.apk"
 }
