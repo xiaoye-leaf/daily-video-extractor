@@ -42,6 +42,19 @@ final class PageBridge {
             + "log('hooked');"
             + "window.__vxTake=function(){var b=window.__vxBuf.shift();return b||'';};"
             + "})();";
+
+    /** 页面渲染完成后直接读 DOM，绕开被风控的详情接口。 */
+    private static final String DOM_JS =
+            "(function(){var out={title:'',images:[]};try{"
+            + "var t=document.title||'';out.title=t.replace(/\\s*-\\s*抖音\\s*$/,'').trim();"
+            + "var seen={};var list=document.querySelectorAll('img');"
+            + "for(var i=0;i<list.length;i++){var el=list[i];"
+            + "var src=el.currentSrc||el.src||'';if(!src){continue;}"
+            + "if(src.indexOf('douyinpic')<0&&src.indexOf('byteimg')<0){continue;}"
+            + "if((el.naturalWidth||0)<300||(el.naturalHeight||0)<300){continue;}"
+            + "var key=src.split('~')[0];if(seen[key]){continue;}seen[key]=1;"
+            + "out.images.push(src);}}catch(e){}return JSON.stringify(out);})()";
+
     private final WebView web;
     private final String pattern;
     private final Listener listener;
@@ -80,6 +93,18 @@ final class PageBridge {
             public void onPageFinished(WebView view, String address) {
                 inject(view);
                 listener.onLog("页面已加载，等待接口数据…");
+                handler.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        pushDom();
+                    }
+                }, 3500L);
+                handler.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        pushDom();
+                    }
+                }, 8000L);
             }
         });
         web.setWebChromeClient(new android.webkit.WebChromeClient() {
@@ -91,6 +116,18 @@ final class PageBridge {
         });
         web.loadUrl(url);
         handler.postDelayed(tick, POLL_INTERVAL);
+    }
+
+    private void pushDom() {
+        if (done) {
+            return;
+        }
+        try {
+            web.evaluateJavascript(
+                    "window.__vxBuf=window.__vxBuf||[];window.__vxBuf.push('__vxDom:'+("
+                            + DOM_JS + "));", null);
+        } catch (Exception ignored) {
+        }
     }
 
     private void inject(WebView view) {

@@ -1,11 +1,11 @@
 {
-  "versionCode": 41,
-  "versionName": "3.3.1",
-  "notes": "v3.3.1\n1. 应用日志同步输出到 logcat（tag VXAPP），排查不用再截图\n2. Cookie 诊断：解析前打印四个域的 Cookie 名字\n3. 短信登录后 sso.douyin.com 的会话自动同步到 www.douyin.com",
+  "versionCode": 44,
+  "versionName": "3.4.1",
+  "notes": "v3.4.1\n1. 新增 DOM 抓取通道：页面渲染完成后直接读 img[src*=douyinpic]，绕开被风控的详情接口\n2. 图文走 /note/<id>\n3. 日志同步 logcat（tag VXAPP、VX），Cookie 诊断",
   "urls": [
-    "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.3.1.apk",
-    "https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.3.1.apk",
-    "https://cdn.jsdelivr.net/gh/xiaoye-leaf/daily-video-extractor@main/dist_android/video-extractor-3.3.1.apk"
+    "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.4.1.apk",
+    "https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.4.1.apk",
+    "https://cdn.jsdelivr.net/gh/xiaoye-leaf/daily-video-extractor@main/dist_android/video-extractor-3.4.1.apk"
   ],
-  "url": "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.3.1.apk"
+  "url": "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.4.1.apk"
 }

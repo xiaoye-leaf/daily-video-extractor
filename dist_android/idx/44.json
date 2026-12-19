@@ -1,0 +1,5 @@
+{
+  "versionCode": 44,
+  "versionName": "3.4.1",
+  "notes": "v3.4.1\n1. 新增 DOM 抓取通道：页面渲染完成后直接读 img[src*=douyinpic]，绕开被风控的详情接口\n2. 图文走 /note/<id>\n3. 日志同步 logcat（tag VXAPP、VX），Cookie 诊断"
+}

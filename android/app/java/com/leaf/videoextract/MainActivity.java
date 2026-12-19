@@ -2150,9 +2150,18 @@ public final class MainActivity extends Activity
         CookieJar.syncDouyinSession();
         log("Cookie：" + CookieJar.diagnose());
         PageBridge.run(web, "https://www.douyin.com/note/" + id,
-                "aweme/detail", Net.UA_MOBILE, new PageBridge.Listener() {
+                "aweme/detail", "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:126.0) Gecko/20100101 Firefox/126.0", new PageBridge.Listener() {
                     @Override
                     public boolean onJson(String body) {
+                        if (body.startsWith("__vxDom:")) {
+                            Page dom = Parsers.parseDouyinDom(body.substring(8));
+                            if (!dom.items.isEmpty()) {
+                                log("从页面抓到 " + dom.items.get(0).images.size() + " 张图");
+                                accept(dom.items.get(0));
+                                return true;
+                            }
+                            return false;
+                        }
                         Page page = Parsers.parseDouyinDetail(body);
                         if (!page.error.isEmpty() || page.items.isEmpty()) {
                             String message = page.error.isEmpty() ? "没有作品数据" : page.error;

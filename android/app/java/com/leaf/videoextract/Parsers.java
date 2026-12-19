@@ -79,6 +79,35 @@ public final class Parsers {
         return page;
     }
 
+
+    /** 解析页面 DOM 抓到的图文数据。 */
+    public static Page parseDouyinDom(String json) {
+        Page page = new Page();
+        try {
+            JSONObject root = new JSONObject(json);
+            String title = root.optString("title", "");
+            JSONArray images = root.optJSONArray("images");
+            if (images == null || images.length() == 0) {
+                return page;
+            }
+            VideoMeta video = new VideoMeta();
+            video.platform = "douyin";
+            video.desc = title;
+            video.id = "dom" + Math.abs(title.hashCode());
+            for (int index = 0; index < images.length() && index < 40; index++) {
+                String url = images.optString(index, "");
+                if (!url.isEmpty() && !video.images.contains(url)) {
+                    video.images.add(url);
+                }
+            }
+            if (!video.images.isEmpty()) {
+                page.items.add(video);
+            }
+        } catch (Exception ignored) {
+        }
+        return page;
+    }
+
     static VideoMeta douyinAweme(JSONObject item) {
         String id = item.optString("aweme_id", "");
         if (id.isEmpty()) {
