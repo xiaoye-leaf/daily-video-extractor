@@ -20,6 +20,7 @@ import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
 import android.view.Gravity;
+import android.view.TextureView;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
@@ -36,7 +37,6 @@ import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
-import android.widget.VideoView;
 
 import java.io.IOException;
 import java.io.File;
@@ -85,11 +85,13 @@ public final class MainActivity extends Activity
     private TextView previewHint;
     private File previewFile;
     private volatile boolean previewReady;
+    private Bitmap coverBitmap;
     private ImageView coverView;
     private TextView resultTitle;
     private TextView resultStatus;
     private TextView coverHint;
-    private VideoView videoView;
+    private TextureView textureView;
+    private android.media.MediaPlayer player;
     private VideoMeta current;
     private HistoryStore historyStore;
     private CheckBox checkAudio;
@@ -1106,7 +1108,6 @@ public final class MainActivity extends Activity
 
         LinearLayout mediaRow = new LinearLayout(this);
         mediaRow.setOrientation(LinearLayout.HORIZONTAL);
-
         FrameLayout coverBox = new FrameLayout(this);
         coverBox.setBackgroundColor(getColor(R.color.heading));
         coverView = new ImageView(this);
@@ -1172,6 +1173,11 @@ public final class MainActivity extends Activity
         previewBox.addView(previewImage, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
+        textureView = new TextureView(this);
+        textureView.setVisibility(View.GONE);
+        previewBox.addView(textureView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
         previewHint = new TextView(this);
         previewHint.setText("正在准备预览…");
         previewHint.setTextColor(0xFFFFFFFF);
@@ -1181,16 +1187,16 @@ public final class MainActivity extends Activity
         previewBox.addView(previewHint, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
-        videoView = new VideoView(this);
-        videoView.setBackgroundColor(0xFF000000);
-        videoView.setVisibility(View.GONE);
-        previewBox.addView(videoView, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT));
         LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(220));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(200));
         previewParams.topMargin = dp(12);
         resultCard.addView(previewBox, previewParams);
+        previewBox.post(new Runnable() {
+            @Override
+            public void run() {
+                applyLandscapePreview();
+            }
+        });
 
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
@@ -1219,7 +1225,23 @@ public final class MainActivity extends Activity
         return resultCard;
     }
 
+    /** 预览框固定 16:9（横屏小窗），竖屏视频在里面居中，两侧留黑边。 */
+    private void applyLandscapePreview() {
+        if (previewBox == null) {
+            return;
+        }
+        int width = previewBox.getWidth();
+        if (width <= 0) {
+            width = getResources().getDisplayMetrics().widthPixels - dp(56);
+        }
+        int height = (int) (width * 9f / 16f);
+        ViewGroup.LayoutParams params = previewBox.getLayoutParams();
+        params.height = height;
+        previewBox.setLayoutParams(params);
+    }
+
     private void showResult(VideoMeta video) {
+        releasePlayer();
         current = video;
         previewReady = false;
         previewFile = null;
@@ -1259,33 +1281,35 @@ public final class MainActivity extends Activity
                         Net.download(url, file, "https://www.douyin.com/", "",
                                 Net.UA_MOBILE, null, null);
                     }
-                    final Bitmap bitmap = BitmapFactory.decodeFile(
-                            file.getAbsolutePath());
-                    if (bitmap != null) {
+                   final Bitmap bitmap = BitmapFactory.decodeFile(
+                           file.getAbsolutePath());
+                   if (bitmap != null) {
+                        coverBitmap = bitmap;
                         ui.post(new Runnable() {
-                            @Override
-                            public void run() {
-                                coverView.setImageBitmap(bitmap);
-                            }
-                        });
-                    }
+                           @Override
+                           public void run() {
+                               coverView.setImageBitmap(bitmap);
+                           }
+                       });
+                   }
                 } catch (Exception ignored) {
                 }
             }
         }, "cover").start();
     }
 
-    /** 先把视频下到本地缓存，再抽首帧当画面；不自动播放。 */
+    /** 先把视频缓存到本地，抽首帧当画面；不自动播放。 */
     private void preparePreview(final VideoMeta video) {
-        if (videoView == null) {
+        if (previewBox == null) {
             return;
         }
-        videoView.setVisibility(View.GONE);
-        videoView.stopPlayback();
+        releasePlayer();
+        textureView.setVisibility(View.GONE);
         previewImage.setVisibility(View.VISIBLE);
         previewImage.setImageDrawable(null);
         previewHint.setVisibility(View.VISIBLE);
         previewHint.setText("正在准备预览…");
+        applyLandscapePreview();
         if (video == null || video.urls.isEmpty()) {
             previewBox.setVisibility(View.GONE);
             return;
@@ -1323,8 +1347,6 @@ public final class MainActivity extends Activity
                                 });
                     }
                     Bitmap frame = null;
-                    int videoWidth = 0;
-                    int videoHeight = 0;
                     android.media.MediaMetadataRetriever retriever =
                             new android.media.MediaMetadataRetriever();
                     try {
@@ -1332,12 +1354,7 @@ public final class MainActivity extends Activity
                         frame = retriever.getFrameAtTime(500000L,
                                 android.media.MediaMetadataRetriever
                                         .OPTION_CLOSEST_SYNC);
-                        videoWidth = parseInt(retriever.extractMetadata(
-                                android.media.MediaMetadataRetriever
-                                        .METADATA_KEY_VIDEO_WIDTH));
-                        videoHeight = parseInt(retriever.extractMetadata(
-                                android.media.MediaMetadataRetriever
-                                        .METADATA_KEY_VIDEO_HEIGHT));
+                    } catch (Exception ignored) {
                     } finally {
                         try {
                             retriever.release();
@@ -1345,18 +1362,21 @@ public final class MainActivity extends Activity
                         }
                     }
                     final Bitmap picture = frame;
-                    final int width = videoWidth;
-                    final int height = videoHeight;
                     previewFile = file;
                     previewReady = true;
                     ui.post(new Runnable() {
                         @Override
                         public void run() {
-                            if (picture != null) {
-                                previewImage.setImageBitmap(picture);
+                           if (picture != null) {
+                               previewImage.setImageBitmap(picture);
+                               previewHint.setText("▶  点击播放");
+                           } else {
+                               previewHint.setText("▶  点击播放");
+                           }
+                            if (picture == null && coverBitmap != null) {
+                                previewImage.setImageBitmap(coverBitmap);
+                                previewHint.setText("▶  点击播放");
                             }
-                            previewHint.setText("▶  点击播放");
-                            fitPreview(width, height);
                         }
                     });
                 } catch (final Exception error) {
@@ -1372,43 +1392,37 @@ public final class MainActivity extends Activity
         }, "preview").start();
     }
 
-    private static int parseInt(String value) {
-        try {
-            return Integer.parseInt(value);
-        } catch (Exception error) {
-            return 0;
+    private void releasePlayer() {
+        if (player != null) {
+            try {
+                player.stop();
+            } catch (Exception ignored) {
+            }
+            try {
+                player.release();
+            } catch (Exception ignored) {
+            }
+            player = null;
         }
     }
 
-    /** 按视频宽高比调整播放区高度，竖屏视频就是竖的长方形，不留大片黑边。 */
-    private void fitPreview(int width, int height) {
-        if (previewBox == null) {
+    /** 按视频真实比例在 16:9 的框里居中排布，避免拉伸。 */
+    private void layoutVideo(int width, int height) {
+        if (previewBox == null || width <= 0 || height <= 0) {
             return;
         }
-        if (width <= 0 || height <= 0) {
+        int boxWidth = previewBox.getWidth();
+        int boxHeight = previewBox.getHeight();
+        if (boxWidth <= 0 || boxHeight <= 0) {
             return;
         }
-        final float ratio = (float) height / (float) width;
-        previewBox.post(new Runnable() {
-            @Override
-            public void run() {
-                int boxWidth = previewBox.getWidth();
-                if (boxWidth <= 0) {
-                    boxWidth = getResources().getDisplayMetrics().widthPixels - dp(56);
-                }
-                int target = (int) (boxWidth * ratio);
-                int maxHeight = (int) (getResources().getDisplayMetrics().heightPixels * 0.62f);
-                if (target > maxHeight) {
-                    target = maxHeight;
-                }
-                if (target < dp(160)) {
-                    target = dp(160);
-                }
-                ViewGroup.LayoutParams params = previewBox.getLayoutParams();
-                params.height = target;
-                previewBox.setLayoutParams(params);
-            }
-        });
+        float scale = Math.min((float) boxWidth / width, (float) boxHeight / height);
+        int target = (int) (width * scale);
+        int targetHeight = (int) (height * scale);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                target, targetHeight);
+        params.gravity = Gravity.CENTER;
+        textureView.setLayoutParams(params);
     }
 
     private void playLocalPreview() {
@@ -1416,28 +1430,77 @@ public final class MainActivity extends Activity
             toast(previewReady ? "预览文件不见了" : "预览还在准备，稍等一下");
             return;
         }
+        textureView.setVisibility(View.VISIBLE);
+        previewImage.setVisibility(View.GONE);
+        previewHint.setVisibility(View.GONE);
+        if (textureView.isAvailable()) {
+            startPlayer();
+            return;
+        }
+        textureView.setSurfaceTextureListener(
+                new TextureView.SurfaceTextureListener() {
+                    @Override
+                    public void onSurfaceTextureAvailable(
+                            android.graphics.SurfaceTexture texture, int width, int height) {
+                        startPlayer();
+                    }
+
+                    @Override
+                    public void onSurfaceTextureSizeChanged(
+                            android.graphics.SurfaceTexture texture, int width, int height) {
+                    }
+
+                    @Override
+                    public boolean onSurfaceTextureDestroyed(
+                            android.graphics.SurfaceTexture texture) {
+                        releasePlayer();
+                        return true;
+                    }
+
+                    @Override
+                    public void onSurfaceTextureUpdated(
+                            android.graphics.SurfaceTexture texture) {
+                    }
+                });
+    }
+
+    private void startPlayer() {
         try {
-            previewImage.setVisibility(View.GONE);
-            previewHint.setVisibility(View.GONE);
-            videoView.setVisibility(View.VISIBLE);
-            videoView.setVideoPath(previewFile.getAbsolutePath());
-            videoView.setOnPreparedListener(
-                    new android.media.MediaPlayer.OnPreparedListener() {
+            releasePlayer();
+            player = new android.media.MediaPlayer();
+            player.setSurface(new android.view.Surface(textureView.getSurfaceTexture()));
+            player.setLooping(true);
+            player.setDataSource(previewFile.getAbsolutePath());
+            player.setOnVideoSizeChangedListener(
+                    new android.media.MediaPlayer.OnVideoSizeChangedListener() {
                         @Override
-                        public void onPrepared(android.media.MediaPlayer player) {
-                            player.setLooping(true);
+                        public void onVideoSizeChanged(android.media.MediaPlayer mp,
+                                                       int width, int height) {
+                            layoutVideo(width, height);
                         }
                     });
-            videoView.setOnErrorListener(
+            player.setOnPreparedListener(
+                    new android.media.MediaPlayer.OnPreparedListener() {
+                        @Override
+                        public void onPrepared(android.media.MediaPlayer mp) {
+                            mp.start();
+                        }
+                    });
+            player.setOnErrorListener(
                     new android.media.MediaPlayer.OnErrorListener() {
                         @Override
-                        public boolean onError(android.media.MediaPlayer player,
+                        public boolean onError(android.media.MediaPlayer mp,
                                                int what, int extra) {
                             toast("这个视频播放不了，可直接保存相册");
+                            releasePlayer();
+                            textureView.setVisibility(View.GONE);
+                            previewImage.setVisibility(View.VISIBLE);
+                            previewHint.setVisibility(View.VISIBLE);
+                            previewHint.setText("预览不可用，可直接保存相册");
                             return true;
                         }
                     });
-            videoView.start();
+            player.prepareAsync();
         } catch (Exception error) {
             toast("播放失败：" + describe(error));
         }
