@@ -1971,14 +1971,37 @@ public final class MainActivity extends Activity
                     return;
                 }
                 if (!"douyin".equals(platform)) {
-                    ui.post(new Runnable() {
-                        @Override
-                        public void run() {
-                            reading = false;
-                            setReading(false);
-                            startLinks(text, "bilibili");
+                    String bvid = BiliApi.toBvid(text);
+                    if (bvid.isEmpty()) {
+                        ui.post(fail("没有识别出 B站视频号"));
+                        return;
+                    }
+                    try {
+                        String viewJson = Net.getText(
+                                "https://api.bilibili.com/x/web-interface/view?bvid="
+                                        + bvid,
+                                "https://www.bilibili.com/", null);
+                        Page page = Parsers.parseBiliView(viewJson);
+                        if (!page.error.isEmpty() || page.items.isEmpty()) {
+                            ui.post(fail(page.error.isEmpty()
+                                    ? "B站没有返回视频信息" : page.error));
+                            return;
                         }
-                    });
+                        VideoMeta video = page.items.get(0);
+                        video.platform = "bilibili";
+                        video.id = bvid;
+                        video.shareUrl = "https://www.bilibili.com/video/" + bvid;
+                        Resolver.resolve(video, token);
+                        final VideoMeta ready = video;
+                        ui.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                accept(ready);
+                            }
+                        });
+                    } catch (Exception error) {
+                        ui.post(fail("B站解析失败：" + describe(error)));
+                    }
                     return;
                 }
                 try {
@@ -2090,10 +2113,11 @@ public final class MainActivity extends Activity
         PageBridge.run(web, "https://www.kuaishou.com/short-video/" + id,
                 "graphql", new PageBridge.Listener() {
                     @Override
-                    public void onJson(String body) {
-                        Page page = Parsers.parseKuaishouGraphql(body, id);
-                        if (!page.error.isEmpty() || page.items.isEmpty()) {
-                            String message = page.error.isEmpty() ? "没有作品数据" : page.error;
+                   public void onJson(String body) {
+                       Page page = Parsers.parseKuaishouGraphql(body, id);
+                       if (!page.error.isEmpty() || page.items.isEmpty()) {
+                           String message = page.error.isEmpty() ? "没有作品数据" : page.error;
+                            log("快手原始响应：" + body.substring(0, Math.min(160, body.length())));
                             log("快手解析失败：" + message);
                             reading = false;
                             setReading(false);

@@ -26,16 +26,16 @@ final class PageBridge {
 
     private static final String HOOK =
             "(function(){if(window.__vxHook)return;window.__vxHook=1;window.__vxBuf=[];"
-            + "function push(u,t){try{if(!t||t.length<32)return;"
+            + "function push(u,t,m){try{if(m==='OPTIONS')return;if(!t||t.length<200)return;"
             + "if(!/%s/.test(u))return;window.__vxBuf.push(t);}catch(e){}}"
             + "var of=window.fetch;if(of){window.fetch=function(i,o){var u=(typeof i==='string')?i:(i&&i.url)||'';"
-            + "return of.apply(this,arguments).then(function(r){try{r.clone().text().then(function(t){push(u,t);});}catch(e){}return r;});};}"
-            + "var OX=window.XMLHttpRequest;window.XMLHttpRequest=function(){var x=new OX(),u='';"
-            + "var op=x.open;x.open=function(m,url){u=url||'';return op.apply(x,arguments);};"
-            + "x.addEventListener('load',function(){push(u,x.responseText);});return x;};"
+            + "var m=(o&&o.method)||'GET';"
+            + "return of.apply(this,arguments).then(function(r){try{r.clone().text().then(function(t){push(u,t,m);});}catch(e){}return r;});};}"
+            + "var OX=window.XMLHttpRequest;window.XMLHttpRequest=function(){var x=new OX(),u='',m='GET';"
+            + "var op=x.open;x.open=function(mm,url){m=(mm||'GET').toUpperCase();u=url||'';return op.apply(x,arguments);};"
+            + "x.addEventListener('load',function(){try{if(x.responseType===''||x.responseType==='text'){push(u,x.responseText,m);}}catch(e){}});return x;};"
             + "window.__vxTake=function(){var b=window.__vxBuf.shift();return b||'';};"
             + "})();";
-
     private final WebView web;
     private final String pattern;
     private final Listener listener;

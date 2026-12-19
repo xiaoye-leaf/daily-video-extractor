@@ -347,7 +347,10 @@ public final class Parsers {
             JSONObject detail = data == null ? null
                     : data.optJSONObject("visionVideoDetail");
             if (detail == null) {
-                page.error = "快手接口没有返回作品数据";
+                int result = data == null ? 0 : data.optInt("result", 0);
+                page.error = result == 400002
+                        ? "快手要求人机验证，请先在“登录”里打开快手验证一次"
+                        : "快手接口没有返回作品数据";
                 return page;
             }
             JSONObject photo = detail.optJSONObject("photo");
