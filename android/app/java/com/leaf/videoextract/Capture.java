@@ -124,7 +124,9 @@ final class Capture {
         if (detailMode) {
             return url.contains("/aweme/v1/web/aweme/detail/");
         }
-        return url.contains("/aweme/v1/web/aweme/post/");
+        return url.contains("/aweme/v1/web/aweme/post")
+                || url.contains("/aweme/v1/web/aweme/daily")
+                || url.contains("/aweme/v1/web/aweme/favorite");
     }
 
     private void offer(final String url) {
@@ -137,6 +139,8 @@ final class Capture {
             }
             requestedCount++;
         }
+        listener.onLog("拦截到接口：" + (url.length() > 90
+                ? url.substring(0, 90) + "…" : url));
         pool.submit(new Runnable() {
             @Override
             public void run() {

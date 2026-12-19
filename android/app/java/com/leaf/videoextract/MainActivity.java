@@ -936,6 +936,16 @@ public final class MainActivity extends Activity
     }
 
     private void startDouyinCapture(String url, boolean detail) {
+        if (!detail
+                && !loggedIn("https://www.douyin.com", "sessionid")) {
+            promptLogin("https://www.douyin.com/",
+                    "读取某个人的主页 / 日常作品列表需要先登录抖音。"
+                            + "单条视频和图文不需要登录。");
+            reading = false;
+            setReading(false);
+            setStatus("需要登录抖音");
+            return;
+        }
         if (capture != null) {
             capture.stop();
         }
@@ -2071,6 +2081,32 @@ public final class MainActivity extends Activity
         };
     }
 
+    private boolean loggedIn(String host, String marker) {
+        try {
+            String cookie = android.webkit.CookieManager.getInstance()
+                    .getCookie(host);
+            return cookie != null && cookie.contains(marker);
+        } catch (Exception error) {
+            return false;
+        }
+    }
+
+    private void promptLogin(final String url, String reason) {
+        new AlertDialog.Builder(this)
+                .setTitle("需要登录")
+                .setMessage(reason)
+                .setPositiveButton("去登录", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        Intent intent = new Intent(MainActivity.this,
+                                LoginActivity.class);
+                        intent.putExtra("url", url);
+                        startActivity(intent);
+                    }
+                })
+                .setNegativeButton("取消", null)
+                .show();
+    }
     private void resolveDouyinViaPage(final String id) {
         setStatus("正在用浏览器读取抖音作品…");
         log("改用浏览器读取（aweme/detail）…");
@@ -2108,6 +2144,15 @@ public final class MainActivity extends Activity
     }
 
     private void resolveKuaishouViaPage(final String id) {
+        if (!loggedIn("https://www.kuaishou.com", "kuaishou.server.web_st")) {
+            promptLogin("https://www.kuaishou.com/",
+                    "快手现在需要登录（要过人机验证）才能解析作品。"
+                            + "点「去登录」在应用内打开快手，登录后返回再试。");
+            reading = false;
+            setReading(false);
+            setStatus("快手需要登录");
+            return;
+        }
         setStatus("正在用浏览器读取快手作品…");
         log("改用浏览器读取（graphql）…");
         PageBridge.run(web, "https://www.kuaishou.com/short-video/" + id,

@@ -1,10 +1,10 @@
-# 视频提取器 · 安卓版 v2.5.0
+# 视频提取器 · 安卓版 v2.6.0
 
 抖音 / 快手 / B站 主页与单视频提取、批量下载的安卓客户端，是桌面版（`douyin_daily.py`）的移动端重写实现。
 
 ## 安装
 
-1. 把 `dist_android/video-extractor-2.5.0.apk` 传到手机（数据线 / 网盘 / 微信文件传输助手均可）。装好这一版之后就不用再传了，见下面的“应用内更新”。
+1. 把 `dist_android/video-extractor-2.6.0.apk` 传到手机（数据线 / 网盘 / 微信文件传输助手均可）。装好这一版之后就不用再传了，见下面的“应用内更新”。
 2. 手机上点开安装，首次会提示“未知来源应用”，允许一次即可。
 3. 要求 **Android 7.0（API 24）及以上**，targetSdk 34，arm64 / x86 均可（纯 Java，无原生库）。
 
@@ -55,6 +55,7 @@ APK 用调试密钥签名（CN=Video Extractor），因此系统会显示“未�
 
 ### 变更记录
 
+- v2.6.0：登录页重做（抖音/快手/B站 三个入口 + 双指缩放 + 刷新），不再需要在网页里翻找登录按钮；快手未登录时解析会直接弹「需要登录 → 去登录」；抖音主页/日常列表未登录同样提示；B站封面在 `stripScheme` 里把 `http://` 升级为 `https://`（之前 http 封面被系统拦下，表现为灰色空块）。`Capture` 的作品列表拦截扩展到 `/aweme/post`、`/aweme/daily`、`/aweme/favorite`，并把拦截到的接口 URL 写进日志。
 - v2.5.0：`PageBridge` 的 JS 钩子现在记录请求方法并过滤 `OPTIONS` 预检与小于 200 字节的响应 —— 之前会先截到预检的空 body，直接送进 JSON 解析得到 `End of input at character 0 of`。B站单条链接改为解析阶段就把 `view` 的封面/标题/时长和 `playurl` 的音视频流补齐，结果卡能直接显示封面和预览；快手失败时日志打印原始响应片段（含 `result:400002` 人机验证的情况）。
 - v2.4.1：修复更新下载缓存 bug。索引模式拿到的 `Info.versionCode` 是 0，缓存文件名退化成 `video-extractor-0.apk`，只要文件存在就直接复用 —— 结果每次“更新”都装回第一次下过的包（表现为小米安装器显示 `2.3.0 -> 2.3.0`）。现在按 `versionName` 命名缓存、下载后用 `PackageManager.getPackageArchiveInfo` 校验包内版本号，不符就换下一个源并报错。
 - v2.4.0：**解析链路重做**。抖音 `iesdouyin` 分享页的 `_ROUTER_DATA` 现在 `item_list` 为空（SSR 数据下线），快手页面也没有 SSR 数据，两边都改成在 WebView 里用 JS 钩子截获页面自己发出的接口响应（抖音 `aweme/v1/web/aweme/detail`、快手 `graphql`），签名由页面自己算；B站播放地址从已废弃的 `/x/player/playurl` 改为 wbi 签名的 `/x/player/wbi/playurl`（这是之前 B站一直拿不到直链的原因）。新增 `PageBridge`（JS 注入 + 轮询取响应）与 `Parsers.parseKuaishouGraphql`。

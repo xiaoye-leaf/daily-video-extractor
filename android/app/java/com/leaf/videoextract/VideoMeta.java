@@ -178,6 +178,9 @@ final class Valid {
         if (text.startsWith("//")) {
             return "https:" + text;
         }
+        if (text.startsWith("http://")) {
+            return "https://" + text.substring(7);
+        }
         return text;
     }
 }

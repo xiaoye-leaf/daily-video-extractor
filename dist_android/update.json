@@ -1,11 +1,11 @@
 {
-  "versionCode": 18,
-  "versionName": "2.5.0",
-  "notes": "v2.5.0\n1. 抖音/快手截获逻辑修正（过滤预检/空响应）\n2. B站解析时补齐封面与播放地址，直接可预览\n3. 快手失败打印原始响应便于定位",
+  "versionCode": 19,
+  "versionName": "2.6.0",
+  "notes": "v2.6.0\n1. 登录页重做（三个平台入口 + 缩放）\n2. 快手未登录直接弹登录\n3. 抖音主页/日常未登录提示\n4. B站封面 https 修复",
   "urls": [
-    "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-2.5.0.apk",
-    "https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-2.5.0.apk",
-    "https://cdn.jsdelivr.net/gh/xiaoye-leaf/daily-video-extractor@main/dist_android/video-extractor-2.5.0.apk"
+    "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-2.6.0.apk",
+    "https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-2.6.0.apk",
+    "https://cdn.jsdelivr.net/gh/xiaoye-leaf/daily-video-extractor@main/dist_android/video-extractor-2.6.0.apk"
   ],
-  "url": "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-2.5.0.apk"
+  "url": "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-2.6.0.apk"
 }
