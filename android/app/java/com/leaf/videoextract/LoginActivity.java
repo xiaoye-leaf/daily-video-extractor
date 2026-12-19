@@ -8,6 +8,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebSettings;
+import android.webkit.CookieManager;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
@@ -26,6 +27,7 @@ public final class LoginActivity extends Activity {
 
     private WebView web;
     private Button[] tabButtons = new Button[3];
+    private TextView stateView;
 
     @Override
     protected void attachBaseContext(Context base) {
@@ -115,6 +117,14 @@ public final class LoginActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
 
+        stateView = new TextView(this);
+        stateView.setTextColor(getColor(R.color.accent_text));
+        stateView.setTextSize(11.5f);
+        stateView.setPadding(dp(12), 0, dp(12), dp(8));
+        root.addView(stateView, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+
         web = new WebView(this);
         Capture.prepare(web);
         WebSettings settings = web.getSettings();
@@ -127,7 +137,13 @@ public final class LoginActivity extends Activity {
         settings.setTextZoom(110);
         settings.setTextZoom(100);
         web.setInitialScale(0);
-        web.setWebViewClient(new WebViewClient());
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                flushCookies();
+                refreshState();
+            }
+        });
         root.addView(web, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
@@ -179,6 +195,46 @@ public final class LoginActivity extends Activity {
         return button;
     }
 
+    private void flushCookies() {
+        try {
+            CookieManager.getInstance().flush();
+        } catch (Exception ignored) {
+        }
+    }
+
+    private boolean hasCookie(String host, String marker) {
+        try {
+            String cookie = CookieManager.getInstance().getCookie(host);
+            return cookie != null && cookie.contains(marker);
+        } catch (Exception error) {
+            return false;
+        }
+    }
+
+    private void refreshState() {
+        if (stateView == null) {
+            return;
+        }
+        String douyin = hasCookie("https://www.douyin.com", "sessionid")
+                ? "抖音 已登录" : "抖音 未登录";
+        String kuaishou = hasCookie("https://www.kuaishou.com", "kuaishou.server.web_st")
+                ? "快手 已登录" : "快手 未登录";
+        String bilibili = hasCookie("https://www.bilibili.com", "SESSDATA")
+                ? "B站 已登录" : "B站 未登录";
+        stateView.setText(douyin + "  ·  " + kuaishou + "  ·  " + bilibili);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        flushCookies();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        refreshState();
+    }
     @Override
     public void onBackPressed() {
         if (web != null && web.canGoBack()) {
@@ -190,9 +246,11 @@ public final class LoginActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        flushCookies();
         try {
             if (web != null) {
                 web.loadUrl("about:blank");
+                web.stopLoading();
                 web.destroy();
             }
         } catch (Exception ignored) {

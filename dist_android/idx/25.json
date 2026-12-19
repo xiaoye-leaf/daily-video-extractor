@@ -1,0 +1,5 @@
+{
+  "versionCode": 25,
+  "versionName": "2.8.2",
+  "notes": "v2.8.2\n1. 修复登录状态丢失：退出登录页前调用 CookieManager.flush() 把 Cookie 落盘\n2. 登录页顶部实时显示「抖音/快手/B站 已登录 或 未登录」，登录成功立刻能看到变化"
+}
