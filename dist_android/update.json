@@ -1,11 +1,11 @@
 {
-  "versionCode": 29,
-  "versionName": "3.0.0",
-  "notes": "v3.0.0\n1. 抖音图文补 image_infos 解析\n2. 快手评论响应不再误判\n3. 打包前自动跑 19 项解析测试",
+  "versionCode": 37,
+  "versionName": "3.2.0",
+  "notes": "v3.2.0\n1. 抖音图文走 /note/<id> 路由（之前用 /video/<id> 会被重定向到首页）\n2. 接口 403 时直接提示登录，不再干等超时\n3. 分享入口：抖音/快手/B站「分享 → 其他应用」可直接解析\n4. 修复注入脚本的正则语法错误（钩子此前从未生效）",
   "urls": [
-    "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.0.0.apk",
-    "https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.0.0.apk",
-    "https://cdn.jsdelivr.net/gh/xiaoye-leaf/daily-video-extractor@main/dist_android/video-extractor-3.0.0.apk"
+    "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.2.0.apk",
+    "https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.2.0.apk",
+    "https://cdn.jsdelivr.net/gh/xiaoye-leaf/daily-video-extractor@main/dist_android/video-extractor-3.2.0.apk"
   ],
-  "url": "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.0.0.apk"
+  "url": "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.2.0.apk"
 }

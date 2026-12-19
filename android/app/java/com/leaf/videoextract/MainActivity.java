@@ -120,6 +120,31 @@ public final class MainActivity extends Activity
         super.attachBaseContext(ThemeKit.wrap(base));
     }
 
+    /** 从抖音/快手/B站「分享 → 其他应用」进来时，直接解析。 */
+    private void handleShareIntent(Intent intent) {
+        if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) {
+            return;
+        }
+        String text = intent.getStringExtra(Intent.EXTRA_TEXT);
+        if (text == null) {
+            return;
+        }
+        final String share = text.trim();
+        if (share.isEmpty()) {
+            return;
+        }
+        inputUrl.setText(share);
+        inputUrl.setSelection(inputUrl.getText().length());
+        log("收到分享：" + shorten(share));
+        autoExpandAndParse();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleShareIntent(intent);
+    }
     private void cycleTheme() {
         int next = (store.themeMode() + 1) % 3;
         store.setThemeMode(next);
@@ -142,6 +167,7 @@ public final class MainActivity extends Activity
         checkAudio.setChecked(store.audioOnly());
         askPermissions();
         log("应用已启动 v" + Updater.localVersionName(this) + "。");
+        handleShareIntent(getIntent());
         autoCheckUpdate();
     }
 
@@ -2121,14 +2147,23 @@ public final class MainActivity extends Activity
     private void resolveDouyinViaPage(final String id) {
         setStatus("正在用浏览器读取抖音作品…");
         log("改用浏览器读取（aweme/detail）…");
-        PageBridge.run(web, "https://www.douyin.com/video/" + id,
-                "aweme/detail", new PageBridge.Listener() {
+        PageBridge.run(web, "https://www.douyin.com/note/" + id,
+                "aweme/detail", Net.UA_MOBILE, new PageBridge.Listener() {
                     @Override
                     public boolean onJson(String body) {
                         Page page = Parsers.parseDouyinDetail(body);
                         if (!page.error.isEmpty() || page.items.isEmpty()) {
                             String message = page.error.isEmpty() ? "没有作品数据" : page.error;
                             log("抖音详情解析失败：" + message);
+                            if (body.startsWith("__vxStatus:")) {
+                                promptLogin("https://sso.douyin.com/",
+                                        "这个抖音作品需要登录才能读取（接口返回 403）。"
+                                                + "点「去登录」扫码登录后，回到这里重新解析。");
+                                reading = false;
+                                setReading(false);
+                                setStatus("抖音需要登录");
+                                return true;
+                            }
                             return false;
                         }
                         accept(page.items.get(0));
@@ -2170,6 +2205,14 @@ public final class MainActivity extends Activity
                             if (message.contains("人机验证")) {
                                 promptLogin("https://passport.kuaishou.com/pc/account/login/",
                                         "快手要求过一次人机验证，请在登录页完成后再试。");
+                                return true;
+                            }
+                            if (body.startsWith("__vxStatus:")) {
+                                promptLogin("https://passport.kuaishou.com/pc/account/login/",
+                                        "快手这个作品需要登录才能读取。登录后回来重新解析。");
+                                reading = false;
+                                setReading(false);
+                                setStatus("快手需要登录");
                                 return true;
                             }
                             return false;

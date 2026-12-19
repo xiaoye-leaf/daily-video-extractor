@@ -27,14 +27,19 @@ final class PageBridge {
 
     private static final String HOOK =
             "(function(){if(window.__vxHook)return;window.__vxHook=1;window.__vxBuf=[];"
-            + "function push(u,t,m){try{if(m==='OPTIONS')return;if(!t||t.length<200)return;"
-            + "if(!/%s/.test(u))return;window.__vxBuf.push(t);}catch(e){}}"
+            + "function log(s){try{console.log('[vx] '+s);}catch(e){}}"
+            + "function push(u,t,m,st){try{if(m==='OPTIONS')return;if(st>=400){if(u.indexOf(\"%s\")>=0)window.__vxBuf.push('__vxStatus:'+st);return;}if(!t||t.length<200)return;"
+            + "if(u.indexOf(\"%s\")<0)return;log('hit '+u);window.__vxBuf.push(t);}catch(e){}}"
             + "var of=window.fetch;if(of){window.fetch=function(i,o){var u=(typeof i==='string')?i:(i&&i.url)||'';"
-            + "var m=(o&&o.method)||'GET';"
-            + "return of.apply(this,arguments).then(function(r){try{r.clone().text().then(function(t){push(u,t,m);});}catch(e){}return r;});};}"
+            + "log('fetch '+u);var m=(o&&o.method)||'GET';"
+            + "return of.apply(this,arguments).then(function(r){try{r.clone().text().then(function(t){push(u,t,m,r.status);});}catch(e){}return r;});};}"
             + "var OX=window.XMLHttpRequest;window.XMLHttpRequest=function(){var x=new OX(),u='',m='GET';"
-            + "var op=x.open;x.open=function(mm,url){m=(mm||'GET').toUpperCase();u=url||'';return op.apply(x,arguments);};"
-            + "x.addEventListener('load',function(){try{if(x.responseType===''||x.responseType==='text'){push(u,x.responseText,m);}}catch(e){}});return x;};"
+            + "var op=x.open;x.open=function(mm,url){m=(mm||'GET').toUpperCase();u=url||'';log('xhr '+m+' '+u);return op.apply(x,arguments);};"
+            + "x.addEventListener('load',function(){try{var t='';var rt=x.responseType;"
+            + "if(rt===''||rt==='text'){t=x.responseText;}"
+            + "else if(rt==='json'&&x.response){t=JSON.stringify(x.response);}"
+            + "else{return;}log('res '+m+' '+x.status+' len='+t.length+' '+u.substring(0,70));push(u,t,m,x.status);}catch(e){}});return x;};"
+            + "log('hooked');"
             + "window.__vxTake=function(){var b=window.__vxBuf.shift();return b||'';};"
             + "})();";
     private final WebView web;
@@ -54,6 +59,14 @@ final class PageBridge {
         new PageBridge(web, pattern, listener).start(url);
     }
 
+    static void run(WebView web, String url, String pattern, String userAgent,
+                    Listener listener) {
+        if (web != null && userAgent != null && !userAgent.isEmpty()) {
+            web.getSettings().setUserAgentString(userAgent);
+        }
+        new PageBridge(web, pattern, listener).start(url);
+    }
+
     private void start(String url) {
         startedAt = System.currentTimeMillis();
         Capture.prepare(web);
@@ -67,6 +80,13 @@ final class PageBridge {
             public void onPageFinished(WebView view, String address) {
                 inject(view);
                 listener.onLog("页面已加载，等待接口数据…");
+            }
+        });
+        web.setWebChromeClient(new android.webkit.WebChromeClient() {
+            @Override
+            public boolean onConsoleMessage(android.webkit.ConsoleMessage message) {
+                android.util.Log.i("VX", message.message());
+                return true;
             }
         });
         web.loadUrl(url);
@@ -114,7 +134,10 @@ final class PageBridge {
             return;
         }
         String body = unquote(value);
-        if (body == null || body.length() < 32) {
+        if (body == null) {
+            return;
+        }
+        if (body.length() < 32 && !body.startsWith("__vxStatus:")) {
             return;
         }
         if (listener.onJson(body)) {
