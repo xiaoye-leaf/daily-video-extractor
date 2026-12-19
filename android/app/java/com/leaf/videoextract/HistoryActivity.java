@@ -1,6 +1,7 @@
 package com.leaf.videoextract;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
@@ -24,6 +25,11 @@ import java.util.Locale;
 
 /** 解析记录页：卡片列表，可再次去水印 / 复制 / 删除。 */
 public final class HistoryActivity extends Activity {
+
+    @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(ThemeKit.wrap(base));
+    }
 
     private HistoryStore store;
     private final List<HistoryStore.Entry> entries = new ArrayList<HistoryStore.Entry>();

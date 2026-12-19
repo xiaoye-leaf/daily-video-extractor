@@ -24,4 +24,12 @@
     <color name="heading">#FF1F2532</color>
     <color name="icon_bg">#FF6E86FF</color>
     <color name="white">#FFFFFFFF</color>
+    <color name="glass_fill">#33FFFFFF</color>
+    <color name="glass_fill_pressed">#4DFFFFFF</color>
+    <color name="glass_border">#33FFFFFF</color>
+    <color name="glass_disabled">#1FFFFFFF</color>
+    <color name="primary_start">#CC5F7CFF</color>
+    <color name="primary_end">#CC4D6BFE</color>
+    <color name="primary_pressed">#FF3B57E8</color>
+    <color name="primary_disabled">#FF1E2540</color>
 </resources>

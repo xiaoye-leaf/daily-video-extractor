@@ -6,6 +6,7 @@ import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -98,6 +99,7 @@ public final class MainActivity extends Activity
     private android.media.MediaPlayer player;
     private VideoMeta current;
     private HistoryStore historyStore;
+    private Button buttonTheme;
     private CheckBox checkAudio;
     private CheckBox checkOnlyNew;
     private ProgressBar progress;
@@ -114,8 +116,20 @@ public final class MainActivity extends Activity
     private int pendingIndex = 0;
 
     @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(ThemeKit.wrap(base));
+    }
+
+    private void cycleTheme() {
+        int next = (store.themeMode() + 1) % 3;
+        store.setThemeMode(next);
+        recreate();
+    }
+
+    @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        // 主题在 attachBaseContext 里已经按设置覆写过 uiMode
         store = new Store(this);
         historyStore = new HistoryStore(this);
         buildUi();
@@ -206,6 +220,14 @@ public final class MainActivity extends Activity
     }
     private View buildHeader() {
         LinearLayout header = new LinearLayout(this);
+        buttonTheme = ghostButton(ThemeKit.label(store.themeMode()));
+        buttonTheme.setTextSize(11.5f);
+        buttonTheme.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                cycleTheme();
+            }
+        });
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setBackgroundColor(getColor(R.color.header));
@@ -239,6 +261,10 @@ public final class MainActivity extends Activity
                 ViewGroup.LayoutParams.WRAP_CONTENT, dp(32));
         updateParams.rightMargin = dp(6);
         header.addView(buttonUpdate, updateParams);
+        LinearLayout.LayoutParams themeParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(32));
+        themeParams.rightMargin = dp(6);
+        header.addView(buttonTheme, themeParams);
 
         buttonLogin = ghostButton("登录");
         buttonLogin.setTextSize(11.5f);

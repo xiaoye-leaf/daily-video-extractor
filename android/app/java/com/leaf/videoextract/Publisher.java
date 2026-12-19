@@ -229,6 +229,15 @@ final class Store {
         return prefs.getBoolean("done_" + key, false);
     }
 
+    /** 0=跟随系统，1=浅色，2=深色 */
+    int themeMode() {
+        return Math.max(0, Math.min(2, prefs.getInt("theme_mode", 0)));
+    }
+
+    void setThemeMode(int mode) {
+        prefs.edit().putInt("theme_mode", Math.max(0, Math.min(2, mode))).apply();
+    }
+
     void markDownloaded(String key, String location) {
         prefs.edit()
                 .putBoolean("done_" + key, true)

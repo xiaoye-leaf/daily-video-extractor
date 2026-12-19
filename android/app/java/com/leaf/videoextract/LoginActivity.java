@@ -1,6 +1,7 @@
 package com.leaf.videoextract;
 
 import android.app.Activity;
+import android.content.Context;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.ViewGroup;
@@ -11,6 +12,11 @@ import android.widget.TextView;
 
 /** Visible WebView so the user can log in once; cookies are shared after that. */
 public final class LoginActivity extends Activity {
+
+    @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(ThemeKit.wrap(base));
+    }
 
     private WebView web;
 
