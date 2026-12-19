@@ -673,6 +673,13 @@ public final class MainActivity extends Activity
             toast("无法识别平台，请在上方手动选择");
             return;
         }
+        store.setLastUrl(raw);
+        store.setAudioOnly(checkAudio.isChecked());
+        if (!isAuthorLink(raw, platform)) {
+            log("开始解析 " + Platforms.label(platform) + " 单条链接");
+            resolveSingle(raw);
+            return;
+        }
         reading = true;
         readToken = new CancelToken();
         setReading(true);
@@ -682,15 +689,8 @@ public final class MainActivity extends Activity
         textCounts.setText("");
         progress.setProgress(0);
         setStatus("正在读取…");
-        store.setLastUrl(raw);
-        store.setAudioOnly(checkAudio.isChecked());
-        log("开始读取 " + Platforms.label(platform)
-                + (isAuthorLink(raw, platform) ? " 主页" : " 视频链接"));
-        if (isAuthorLink(raw, platform)) {
-            startAuthor(raw, platform);
-        } else {
-            startLinks(raw, platform);
-        }
+        log("开始读取 " + Platforms.label(platform) + " 主页");
+        startAuthor(raw, platform);
     }
 
     private void startAuthor(final String raw, final String platform) {
@@ -936,6 +936,13 @@ public final class MainActivity extends Activity
     }
 
     private void startDouyinCapture(String url, boolean detail) {
+        if (detail) {
+            String onlyId = DouyinShare.extractId(url);
+            if (!onlyId.isEmpty()) {
+                resolveDouyinViaPage(onlyId);
+                return;
+            }
+        }
         if (!detail
                 && !loggedIn("https://www.douyin.com", "sessionid")) {
             promptLogin("https://www.douyin.com/",
@@ -1330,7 +1337,7 @@ public final class MainActivity extends Activity
         resultStatus.setText(video.isImages()
                 ? ("✓ 已解析（" + video.images.size() + " 张图）")
                 : "✓ 已去除水印");
-        loadCover(video.cover);
+        loadCover(video.cover, video.platform);
         if (video.isImages()) {
             if (previewBox != null) {
                 previewBox.setVisibility(View.GONE);
@@ -1344,13 +1351,16 @@ public final class MainActivity extends Activity
         }
     }
 
-    private void loadCover(final String url) {
+    private void loadCover(final String url, final String platform) {
         coverView.setImageDrawable(null);
         if (Valid.blank(url)) {
             coverHint.setVisibility(View.GONE);
             return;
         }
         coverHint.setVisibility(View.VISIBLE);
+        final String referer = Platforms.referer(platform);
+        final String agent = "douyin".equals(platform) || "kuaishou".equals(platform)
+                ? Net.UA_MOBILE : Net.UA_PC;
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -1361,8 +1371,7 @@ public final class MainActivity extends Activity
                     }
                     File file = new File(dir, "c" + Math.abs(url.hashCode()) + ".img");
                     if (!file.exists() || file.length() < 512L) {
-                        Net.download(url, file, "https://www.douyin.com/", "",
-                                Net.UA_MOBILE, null, null);
+                        Net.download(url, file, referer, "", agent, null, null);
                     }
                    final Bitmap bitmap = BitmapFactory.decodeFile(
                            file.getAbsolutePath());

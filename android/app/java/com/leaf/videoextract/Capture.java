@@ -89,20 +89,13 @@ final class Capture {
         prepare(web);
         web.setWebViewClient(new WebViewClient() {
             @Override
-            public boolean shouldOverrideUrlLoading(WebView view, String target) {
-                return false;
-            }
-
-            @Override
             public android.webkit.WebResourceResponse shouldInterceptRequest(
                     WebView view, WebResourceRequest request) {
                 try {
-                    if (request != null && request.getUrl() != null) {
-                        offer(request.getUrl().toString());
-                    }
+                    return capture(request);
                 } catch (Exception ignored) {
+                    return null;
                 }
-                return null;
             }
 
             @Override
@@ -129,43 +122,69 @@ final class Capture {
                 || url.contains("/aweme/v1/web/aweme/favorite");
     }
 
-    private void offer(final String url) {
-        if (finished || !looksInteresting(url)) {
-            return;
+    /** 在拦截点直接取响应体：用页面自己的请求头 + 同一份 Cookie，拿到后原样回给页面。 */
+    private android.webkit.WebResourceResponse capture(WebResourceRequest request) {
+        if (finished || request == null || request.getUrl() == null) {
+            return null;
+        }
+        String url = request.getUrl().toString();
+        if (!looksInteresting(url)) {
+            return null;
         }
         synchronized (requested) {
             if (!requested.add(url)) {
-                return;
+                return null;
             }
             requestedCount++;
         }
         listener.onLog("拦截到接口：" + (url.length() > 90
                 ? url.substring(0, 90) + "…" : url));
-        pool.submit(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    String body = Net.getText(url, "https://www.douyin.com/", null);
-                    Page page = detailMode
-                            ? Parsers.parseDouyinDetail(body)
-                            : Parsers.parseDouyinPost(body);
-                    if (!page.error.isEmpty()) {
-                        log(page.error);
-                        return;
-                    }
-                    handler.post(new Runnable() {
-                        @Override
-                        public void run() {
-                            merge(page);
-                        }
-                    });
-                } catch (IOException error) {
-                    log("接口取回失败：" + error.getMessage());
-                }
+        try {
+            java.net.HttpURLConnection conn = Net.openWithHeaders(
+                    url, request.getRequestHeaders());
+            int code = conn.getResponseCode();
+            if (code != 200) {
+                listener.onLog("接口返回 HTTP " + code);
+                return null;
             }
-        });
+            java.io.InputStream input = conn.getInputStream();
+            java.io.ByteArrayOutputStream buffer = new java.io.ByteArrayOutputStream();
+            byte[] chunk = new byte[16384];
+            int read;
+            while ((read = input.read(chunk)) > 0) {
+                buffer.write(chunk, 0, read);
+            }
+            input.close();
+            final byte[] raw = buffer.toByteArray();
+            if (raw.length < 200) {
+                listener.onLog("接口返回空数据（" + raw.length + " 字节）");
+                return null;
+            }
+            final String body = new String(raw, "UTF-8");
+            final Page page = detailMode
+                    ? Parsers.parseDouyinDetail(body)
+                    : Parsers.parseDouyinPost(body);
+            if (!page.error.isEmpty()) {
+                listener.onLog(page.error);
+            } else {
+                handler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        merge(page);
+                    }
+                });
+            }
+            java.util.Map<String, String> headers =
+                    new java.util.HashMap<String, String>();
+            headers.put("Content-Type", "application/json; charset=utf-8");
+            return new android.webkit.WebResourceResponse("application/json", "utf-8",
+                    200, "OK", headers,
+                    new java.io.ByteArrayInputStream(raw));
+        } catch (Exception error) {
+            listener.onLog("接口取回失败：" + error.getClass().getSimpleName());
+            return null;
+        }
     }
-
     private void merge(Page page) {
         int added = 0;
         synchronized (items) {

@@ -92,6 +92,39 @@ public final class Net {
         return stream;
     }
 
+    /** 用页面自己的请求头去取一次响应（Cookie 从 CookieManager 补）。 */
+    static java.net.HttpURLConnection openWithHeaders(String url,
+                                                     java.util.Map<String, String> headers)
+            throws java.io.IOException {
+        java.net.HttpURLConnection conn =
+                (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+        conn.setConnectTimeout(15000);
+        conn.setReadTimeout(20000);
+        conn.setInstanceFollowRedirects(true);
+        conn.setRequestProperty("User-Agent", UA_PC);
+        if (headers != null) {
+            for (java.util.Map.Entry<String, String> entry : headers.entrySet()) {
+                String key = entry.getKey();
+                if (key == null) {
+                    continue;
+                }
+                String lower = key.toLowerCase(java.util.Locale.US);
+                if (lower.equals("accept-encoding") || lower.equals("host")
+                        || lower.equals("connection") || lower.equals("content-length")) {
+                    continue;
+                }
+                try {
+                    conn.setRequestProperty(key, entry.getValue());
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        String cookie = cookieFor(url);
+        if (cookie != null && !cookie.isEmpty()) {
+            conn.setRequestProperty("Cookie", cookie);
+        }
+        return conn;
+    }
     public static String getText(String url, String referer, String cookie)
             throws IOException {
         return getText(url, referer, cookie, null);

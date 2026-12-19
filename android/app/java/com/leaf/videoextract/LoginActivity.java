@@ -99,7 +99,7 @@ public final class LoginActivity extends Activity {
         Capture.prepare(web);
         WebSettings settings = web.getSettings();
         settings.setUseWideViewPort(true);
-        settings.setLoadWithOverviewMode(false);
+        settings.setLoadWithOverviewMode(true);
         settings.setSupportZoom(true);
         settings.setBuiltInZoomControls(true);
         settings.setDisplayZoomControls(false);
