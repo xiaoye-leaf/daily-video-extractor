@@ -14,14 +14,19 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
-import android.widget.TextView;
 
-/** 应用内浏览器：浏览 GitHub 或其它网页。 */
+/** 应用内浏览器。默认移动版 UA，页面更轻，滚动更顺。 */
 public class WebActivity extends Activity {
 
     private WebView web;
     private EditText address;
     private ProgressBar bar;
+    private Button mode;
+    private boolean desktop = false;
+    private boolean liteOn = false;
+    private Button stop;
+    private Button lite;
+    private final android.os.Handler ui = new android.os.Handler();
 
     @Override
     protected void onCreate(Bundle state) {
@@ -34,12 +39,9 @@ public class WebActivity extends Activity {
 
         LinearLayout toolbar = new LinearLayout(this);
         toolbar.setOrientation(LinearLayout.HORIZONTAL);
-        toolbar.setPadding(dp(10), dp(10), dp(10), 6);
+        toolbar.setPadding(dp(8), dp(8), dp(8), 4);
 
-        Button back = new Button(this);
-        back.setText("返回");
-        back.setTextSize(12f);
-        back.setAllCaps(false);
+        Button back = button("返回");
         back.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View view) {
@@ -56,14 +58,9 @@ public class WebActivity extends Activity {
         address.setTextSize(12f);
         address.setSingleLine(true);
         address.setTextColor(getColor(R.color.text));
-        LinearLayout.LayoutParams inputParams = new LinearLayout.LayoutParams(
-                0, dp(40), 1f);
-        toolbar.addView(address, inputParams);
+        toolbar.addView(address, new LinearLayout.LayoutParams(0, dp(40), 1f));
 
-        Button go = new Button(this);
-        go.setText("打开");
-        go.setTextSize(12f);
-        go.setAllCaps(false);
+        Button go = button("打开");
         go.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View view) {
@@ -77,38 +74,105 @@ public class WebActivity extends Activity {
             }
         });
         toolbar.addView(go);
+
+        stop = button("停止");
+        stop.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                web.stopLoading();
+                bar.setVisibility(View.GONE);
+            }
+        });
+        lite = button("省流");
+        lite.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                liteOn = !liteOn;
+                lite.setText(liteOn ? "图文" : "省流");
+                web.getSettings().setBlockNetworkImage(liteOn);
+                web.reload();
+            }
+        });
+        mode = button("电脑版");
+        mode.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                desktop = !desktop;
+                mode.setText(desktop ? "手机版" : "电脑版");
+                applyUserAgent();
+                web.reload();
+            }
+        });
         root.addView(toolbar);
+
+        LinearLayout tools = new LinearLayout(this);
+        tools.setOrientation(LinearLayout.HORIZONTAL);
+        tools.setPadding(dp(8), 0, dp(8), 4);
+        tools.addView(stop);
+        tools.addView(lite);
+        tools.addView(mode);
+        root.addView(tools);
 
         bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         bar.setMax(100);
         root.addView(bar, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(3)));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(2)));
 
         web = new WebView(this);
+        web.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
-        settings.setLoadWithOverviewMode(true);
-        settings.setUseWideViewPort(true);
-        settings.setUserAgentString(Net.UA_PC);
+        settings.setDatabaseEnabled(true);
+        settings.setCacheMode(WebSettings.LOAD_CACHE_ELSE_NETWORK);
+        settings.setLoadsImagesAutomatically(true);
+        settings.setUseWideViewPort(false);
+        settings.setLoadWithOverviewMode(false);
+        settings.setSupportZoom(true);
+        settings.setBuiltInZoomControls(false);
+        settings.setDisplayZoomControls(false);
+        settings.setTextZoom(100);
+        settings.setMediaPlaybackRequiresUserGesture(true);
+        settings.setJavaScriptCanOpenWindowsAutomatically(false);
+        settings.setRenderPriority(WebSettings.RenderPriority.HIGH);
         CookieManager.getInstance().setAcceptCookie(true);
+        applyUserAgent();
 
         web.setWebViewClient(new WebViewClient() {
             @Override
             public void onPageStarted(WebView view, String url, Bitmap icon) {
                 address.setText(url);
+                bar.setVisibility(View.VISIBLE);
+                bar.setProgress(0);
+                ui.removeCallbacksAndMessages(null);
+                ui.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        bar.setVisibility(View.GONE);
+                    }
+                }, 12000L);
             }
 
             @Override
             public void onPageFinished(WebView view, String url) {
                 address.setText(url);
-                bar.setProgress(100);
+                bar.setVisibility(View.GONE);
+            }
+
+            @Override
+            public void onReceivedError(WebView view, int code, String description, String url) {
+                bar.setVisibility(View.GONE);
+                android.widget.Toast.makeText(WebActivity.this,
+                        "加载失败：" + description, android.widget.Toast.LENGTH_LONG).show();
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
             @Override
             public void onProgressChanged(WebView view, int progress) {
                 bar.setProgress(progress);
+                if (progress >= 100) {
+                    bar.setVisibility(View.GONE);
+                }
             }
         });
         root.addView(web, new LinearLayout.LayoutParams(
@@ -122,6 +186,10 @@ public class WebActivity extends Activity {
         web.loadUrl(url);
     }
 
+    private void applyUserAgent() {
+        web.getSettings().setUserAgentString(desktop ? Net.UA_PC : Net.UA_MOBILE);
+    }
+
     @Override
     public void onBackPressed() {
         if (web != null && web.canGoBack()) {
@@ -129,6 +197,25 @@ public class WebActivity extends Activity {
         } else {
             super.onBackPressed();
         }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (web != null) {
+            web.stopLoading();
+            web.setWebChromeClient(null);
+            web.setWebViewClient(null);
+            web.destroy();
+        }
+        super.onDestroy();
+    }
+
+    private Button button(String label) {
+        Button item = new Button(this);
+        item.setText(label);
+        item.setTextSize(12f);
+        item.setAllCaps(false);
+        return item;
     }
 
     private int dp(int value) {

@@ -1,11 +1,11 @@
 {
-  "versionCode": 48,
-  "versionName": "3.6.0",
-  "notes": "v3.6.0\n1. 移除快手（实测页面只返回评论和推荐流，作品数据在服务端，客户端拿不到）\n2. 新增 GitHub 模块：搜索仓库、浏览网页、我的仓库、文件浏览与下载、Release 下载\n3. 顶部「登录」按钮换成「GitHub」",
+  "versionCode": 50,
+  "versionName": "3.6.1",
+  "notes": "v3.6.1\n1. 网页版默认走移动版 UA，页面轻很多，加载明显变快\n2. 缓存改成本地优先（复访很快）\n3. 工具栏两行：返回/地址/打开，停止/省流/电脑版\n4. 省流模式可关图片；停止可中断加载；加载失败会提示，进度条 12 秒自动隐藏",
   "urls": [
-    "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.6.0.apk",
-    "https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.6.0.apk",
-    "https://cdn.jsdelivr.net/gh/xiaoye-leaf/daily-video-extractor@main/dist_android/video-extractor-3.6.0.apk"
+    "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.6.1.apk",
+    "https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.6.1.apk",
+    "https://cdn.jsdelivr.net/gh/xiaoye-leaf/daily-video-extractor@main/dist_android/video-extractor-3.6.1.apk"
   ],
-  "url": "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.6.0.apk"
+  "url": "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.6.1.apk"
 }
