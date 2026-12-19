@@ -1,10 +1,10 @@
-# 视频提取器 · 安卓版 v1.1.1
+# 视频提取器 · 安卓版 v1.2.0
 
 抖音 / 快手 / B站 主页与单视频提取、批量下载的安卓客户端，是桌面版（`douyin_daily.py`）的移动端重写实现。
 
 ## 安装
 
-1. 把 `dist_android/video-extractor-1.1.1.apk` 传到手机（数据线 / 网盘 / 微信文件传输助手均可）。
+1. 把 `dist_android/video-extractor-1.2.0.apk` 传到手机（数据线 / 网盘 / 微信文件传输助手均可）。装好这一版之后就不用再传了，见下面的“应用内更新”。
 2. 手机上点开安装，首次会提示“未知来源应用”，允许一次即可。
 3. 要求 **Android 7.0（API 24）及以上**，targetSdk 34，arm64 / x86 均可（纯 Java，无原生库）。
 
@@ -55,10 +55,33 @@ APK 用调试密钥签名（CN=Video Extractor），因此系统会显示“未�
 
 ### 变更记录
 
+- v1.2.0：界面按轻抖那种极简风重排（大输入框 + 内置「粘贴」+ 单一主按钮）；新增应用内检查更新（GitHub + jsDelivr）。
 - v1.1.1：修复分享口令识别 —— 之前从第一个空格切 URL，口令开头的 `5.33` 被当成了链接，现在用正则先揪出 `https://…`。
 - v1.1.0：抖音单视频改走 `iesdouyin` 分享页解析（免登录）；短链解析移到后台线程，避免 `NetworkOnMainThreadException`。
 - v1.0.0：首版，三平台主页/单视频、并发下载、断点续传、仅音频、图文存图。
 
+## 应用内更新（v1.2.0 起）
+
+APK 和版本索引都放在 GitHub 同一个仓库里：
+
+```
+dist_android/update.json                       版本索引
+dist_android/video-extractor-<ver>.apk         安装包
+```
+
+App 启动时（以及点右上角「更新」时）会去拉 `update.json`，比较 `versionCode`：
+
+```json
+{ "versionCode": 4, "versionName": "1.2.0",
+  "notes": "更新说明",
+  "urls": [ "jsDelivr 地址", "gcore 镜像", "raw.githubusercontent 地址" ] }
+```
+
+- 三个地址依次尝试，哪个通用哪个（国内 jsDelivr 一般可直连，raw 作为兜底）
+- 有新版才弹对话框；下载完交给系统安装器（Android 8+ 需要一次性允许「安装未知应用」）
+- 安装包走自己的 `UpdateProvider`（content://）交给安装器，适配 Android 7+ 的 file:// 限制
+
+**发布新版本的流程**（我这边一条命令）：改版本号 → `powershell -File android/build.ps1` → 把 APK 和更新后的 `update.json` 推到 GitHub。手机端下次启动就会提示更新。
 ## 已知限制
 1. **抖音主页仍需登录**：主页列表接口要登录态与签名；只有单视频能靠分享页免登录解析。
 2. **快手主页只有首屏**：快手列表走 GraphQL POST，请求体无法在拦截层重放，因此主页只解析 HTML 里第一屏的作品；想要更多请用“视频链接”逐条粘贴。
