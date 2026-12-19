@@ -11,6 +11,8 @@
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
+import csv
 import gzip
 import html as html_lib
 import json
@@ -49,7 +51,7 @@ except Exception:
     messagebox = None
 
 
-APP_VERSION = "1.8.0"
+APP_VERSION = "1.9.0"
 APP_TITLE = "日常视频提取器（抖音/快手/B站） v" + APP_VERSION
 
 
@@ -137,11 +139,11 @@ BROWSER_PAGE_BRIDGE_TIMEOUT = 12.0
 BROWSER_LAUNCH_QUIET_SECONDS = 0.6
 BROWSER_VIDEO_TIMEOUT = 50.0
 BROWSER_VIDEO_MIN_WAIT = 6.0
-BROWSER_BACKGROUND_PROFILES = ("bilibili", "douyin")
+BROWSER_BACKGROUND_PROFILES = ("bilibili",)
 
 UI_FONT = "Microsoft YaHei UI"
 UI_MONO_FONT = "Consolas"
-UI_COLORS = {
+UI_COLORS_LIGHT = {
     "bg": "#f3f5f9",
     "card": "#ffffff",
     "border": "#e2e6ee",
@@ -149,16 +151,96 @@ UI_COLORS = {
     "muted": "#6b7280",
     "faint": "#9aa1ad",
     "header": "#1c1f2b",
+    "header_top": "#242a3a",
+    "header_bottom": "#12151d",
     "header_soft": "#2a2e3d",
     "accent": "#fb7299",
     "accent_hover": "#ff8aac",
     "accent_soft": "#fdeef3",
     "accent_text": "#d94f7c",
     "green": "#18a058",
+    "green_soft": "#e9f7f0",
     "red": "#d94a4a",
+    "red_soft": "#fdf0f0",
     "amber": "#b7791f",
     "stripe": "#fafbfd",
+    "entry_bg": "#fbfcfe",
+    "log_bg": "#f7f9fc",
+    "button_bg": "#f7f8fc",
+    "button_hover": "#eef1f7",
+    "button_press": "#e6eaf1",
+    "button_border": "#d6dbe5",
+    "heading_bg": "#eef1f6",
+    "heading_hover": "#e6eaf1",
+    "scroll_bg": "#dfe3eb",
+    "scroll_active": "#cfd5e0",
+    "trough": "#e8ebf2",
+    "tab_bg": "#e8ebf2",
+    "tab_hover": "#eef1f6",
+    "disabled_bg": "#f5f6f9",
+    "disabled_fg": "#9aa1ad",
 }
+
+UI_COLORS_DARK = {
+    "bg": "#101318",
+    "card": "#191d25",
+    "border": "#2a303c",
+    "text": "#e7eaf1",
+    "muted": "#98a3b6",
+    "faint": "#6b768a",
+    "header": "#12151c",
+    "header_top": "#1e2431",
+    "header_bottom": "#0a0d12",
+    "header_soft": "#242b38",
+    "accent": "#fb7299",
+    "accent_hover": "#ff8aac",
+    "accent_soft": "#3a2430",
+    "accent_text": "#ffa7c1",
+    "green": "#35c98a",
+    "green_soft": "#14291f",
+    "red": "#ff6b6b",
+    "red_soft": "#2c1a1c",
+    "amber": "#e5b054",
+    "stripe": "#1e232c",
+    "entry_bg": "#14181f",
+    "log_bg": "#13171d",
+    "button_bg": "#222834",
+    "button_hover": "#2b3242",
+    "button_press": "#333c4d",
+    "button_border": "#333c4d",
+    "heading_bg": "#222834",
+    "heading_hover": "#2b3242",
+    "scroll_bg": "#2d3442",
+    "scroll_active": "#3a4356",
+    "trough": "#1b202a",
+    "tab_bg": "#171c24",
+    "tab_hover": "#1f2530",
+    "disabled_bg": "#1b2029",
+    "disabled_fg": "#6b768a",
+}
+
+# Kept as a single mutable dict so every helper reads the active palette.
+UI_COLORS = dict(UI_COLORS_LIGHT)
+
+
+def apply_theme_palette(dark: bool) -> None:
+    """Swap the global palette in place; widgets read it on (re)build."""
+    UI_COLORS.clear()
+    UI_COLORS.update(UI_COLORS_DARK if dark else UI_COLORS_LIGHT)
+
+
+def _hex_blend(start: str, end: str, ratio: float) -> str:
+    """Blend two #rrggbb colors; ratio 0 -> start, 1 -> end."""
+    ratio = max(0.0, min(1.0, ratio))
+    try:
+        left = tuple(int(start[index:index + 2], 16) for index in (1, 3, 5))
+        right = tuple(int(end[index:index + 2], 16) for index in (1, 3, 5))
+    except (ValueError, IndexError):
+        return start
+    mixed = tuple(
+        int(round(a + (b - a) * ratio)) for a, b in zip(left, right)
+    )
+    return "#" + "".join(f"{value:02x}" for value in mixed)
 
 
 def platform_item_timestamp(platform: str, item: Any) -> int:
@@ -2724,6 +2806,25 @@ class HttpClient:
             urllib.request.HTTPCookieProcessor(self.cookiejar)
         )
         self._last_request = 0.0
+        self.resume = True
+        self.speed_limit_kbps = 0
+
+    def clone(self) -> "HttpClient":
+        """Return a sibling client for parallel downloads.
+
+        Every clone owns its own opener and cookie jar so worker threads never
+        share urllib state; timeouts, retries and limits carry over.
+        """
+        twin = HttpClient(
+            cookie=self.cookie,
+            delay=self.delay,
+            cancel_event=self.cancel_event,
+            timeout=self.timeout,
+            retries=self.retries,
+        )
+        twin.resume = self.resume
+        twin.speed_limit_kbps = self.speed_limit_kbps
+        return twin
 
     def _cancelled(self) -> bool:
         return bool(self.cancel_event and self.cancel_event.is_set())
@@ -2852,20 +2953,29 @@ class HttpClient:
         progress: Optional[Callable[[int, int, float], None]] = None,
         cancel_event: Optional[threading.Event] = None,
         referer: str = "https://www.douyin.com/",
+        resume: Optional[bool] = None,
     ) -> tuple[int, str]:
         if self._cancelled() or (cancel_event and cancel_event.is_set()):
             raise CancelledError("下载已取消")
 
-        request = urllib.request.Request(
-            url,
-            headers={
-                "User-Agent": UA,
-                "Accept": "*/*",
-                "Referer": referer,
-                "Connection": "keep-alive",
-                **({"Cookie": self.cookie} if self.cookie else {}),
-            },
-        )
+        use_resume = self.resume if resume is None else bool(resume)
+        existing = 0
+        if use_resume:
+            try:
+                if os.path.exists(path):
+                    existing = os.path.getsize(path)
+            except OSError:
+                existing = 0
+        headers = {
+            "User-Agent": UA,
+            "Accept": "*/*",
+            "Referer": referer,
+            "Connection": "keep-alive",
+            **({"Cookie": self.cookie} if self.cookie else {}),
+        }
+        if existing > 0:
+            headers["Range"] = f"bytes={existing}-"
+        request = urllib.request.Request(url, headers=headers)
         try:
             response = self.opener.open(request, timeout=max(30.0, self.timeout))
         except urllib.error.HTTPError as exc:
@@ -2873,23 +2983,31 @@ class HttpClient:
                 raise DouyinError(
                     f"视频下载被拒绝（HTTP {exc.code}），可能需要 Cookie 或稍后重试。"
                 ) from exc
+            if exc.code == 416 and existing > 0:
+                return existing, url
             raise DouyinError(f"视频下载失败（HTTP {exc.code}）。") from exc
         except (urllib.error.URLError, socket.timeout, TimeoutError) as exc:
             raise DouyinError("视频下载连接失败，请检查网络。") from exc
 
-        total = _to_int((response.headers.get("Content-Length") or "0"), 0)
-        written = 0
+        if existing and int(getattr(response, "status", 200)) != 206:
+            existing = 0
+        content_length = _to_int((response.headers.get("Content-Length") or "0"), 0)
+        total = existing + content_length if content_length else 0
+        written = existing
         started = time.monotonic()
         last_progress_at = 0.0
+        first_chunk = True
+        limit = max(0, _to_int(self.speed_limit_kbps, 0))
         try:
-            with open(path, "wb") as handle:
+            with open(path, "ab" if existing else "wb") as handle:
                 while True:
                     if self._cancelled() or (cancel_event and cancel_event.is_set()):
                         raise CancelledError("下载已取消")
-                    chunk = response.read(256 * 1024)
+                    chunk = response.read(512 * 1024)
                     if not chunk:
                         break
-                    if written == 0:
+                    if first_chunk:
+                        first_chunk = False
                         sample = chunk[:512].lstrip().lower()
                         if sample.startswith(b"<!doctype") or sample.startswith(b"<html"):
                             raise DouyinError(
@@ -2899,9 +3017,14 @@ class HttpClient:
                     written += len(chunk)
                     now = time.monotonic()
                     if progress and (now - last_progress_at >= 0.08 or (total and written >= total)):
-                        speed = written / max(0.001, now - started)
+                        speed = (written - existing) / max(0.001, now - started)
                         progress(written, total, speed)
                         last_progress_at = now
+                    if limit:
+                        expected = (written - existing) / (limit * 1024.0)
+                        wait = expected - (time.monotonic() - started)
+                        if wait > 0:
+                            self._sleep(min(1.0, wait))
         finally:
             try:
                 response.close()
@@ -2945,6 +3068,63 @@ class DouyinClient:
             on_log(message)
         except Exception:
             pass
+
+    def clone(self) -> "DouyinClient":
+        """A sibling client with independent HTTP state for parallel parsing."""
+        twin = DouyinClient(
+            cookie=self.http.cookie,
+            delay=self.http.delay,
+            cancel_event=self.cancel_event,
+        )
+        twin.http.timeout = self.http.timeout
+        twin.http.retries = self.http.retries
+        twin.http.resume = self.http.resume
+        twin.http.speed_limit_kbps = self.http.speed_limit_kbps
+        return twin
+
+    def _resolve_single_link(
+        self,
+        ref: "VideoLinkRef",
+        split_parts: bool = False,
+        on_log: Optional[Callable[[str], None]] = None,
+        browser_install: Optional[dict] = None,
+        background: bool = True,
+    ) -> list[VideoMeta]:
+        """Resolve one pasted single-video link on any of the platforms."""
+        if ref.platform == "bilibili":
+            return self.resolve_bilibili_video_link(
+                BilibiliVideoRef(
+                    url=ref.url,
+                    bvid=(
+                        ref.video_id
+                        if ref.video_id.lower().startswith("bv")
+                        else ""
+                    ),
+                    aid=(
+                        ref.video_id[2:]
+                        if ref.video_id.lower().startswith("av")
+                        else ""
+                    ),
+                    page=ref.page,
+                    short_url=ref.short_url,
+                    raw=ref.raw,
+                ),
+                split_parts=split_parts,
+                on_log=on_log,
+            )
+        if ref.platform == "kuaishou":
+            if browser_install:
+                return [self.resolve_kuaishou_video_link_browser(
+                    ref, browser_install, on_log=on_log
+                )]
+            return [self.resolve_kuaishou_video_link(ref, on_log=on_log)]
+        if not browser_install:
+            browser_install = find_own_browser()
+        if not browser_install:
+            raise DouyinError("没有找到可用的 Edge/Chrome，无法解析抖音链接。")
+        return [self.resolve_douyin_video_link(
+            ref, browser_install, background=background, on_log=on_log,
+        )]
 
     @staticmethod
     def _extract_sec_uid(text: str) -> str:
@@ -3846,54 +4026,88 @@ class DouyinClient:
         videos: list[VideoMeta] = []
         failures: list[tuple[str, str]] = []
         seen: set[str] = set()
-        for index, ref in enumerate(refs, start=1):
+
+        def collect(items: list[VideoMeta]) -> int:
+            added = 0
+            for video in items:
+                if video.aweme_id in seen:
+                    continue
+                seen.add(video.aweme_id)
+                videos.append(video)
+                added += 1
+            return added
+
+        def announce(items: list[VideoMeta], added: int) -> None:
+            if not added:
+                return
+            first = items[0]
+            suffix = f"，作者：{first.author}" if first.author else ""
+            self._notify_log(
+                on_log, f"  ✓ {first.desc[:56]}（{added} 条{suffix}）"
+            )
+
+        bili_refs = [ref for ref in refs if ref.platform == "bilibili"]
+        parallel_bili: list[VideoLinkRef] = []
+        sequential: list[VideoLinkRef] = list(refs)
+        if len(bili_refs) > 1:
+            # B站只走公开 API，可以安全并发；抖音/快手要浏览器，仍需串行。
+            parallel_bili = bili_refs
+            sequential = [ref for ref in refs if ref.platform != "bilibili"]
+
+        if parallel_bili:
+            workers = max(1, min(4, len(parallel_bili)))
+            self._notify_log(
+                on_log,
+                f"B站链接并行解析：{len(parallel_bili)} 个链接，"
+                f"{workers} 个线程同时进行…",
+            )
+            resolved: dict[int, list[VideoMeta]] = {}
+            failed: dict[int, str] = {}
+            with concurrent.futures.ThreadPoolExecutor(
+                max_workers=workers, thread_name_prefix="bili-parse"
+            ) as pool:
+                futures = {
+                    pool.submit(
+                        self._resolve_single_link,
+                        self.clone(),
+                        ref,
+                        split_parts,
+                        on_log,
+                    ): position
+                    for position, ref in enumerate(parallel_bili)
+                }
+                for future in concurrent.futures.as_completed(futures):
+                    position = futures[future]
+                    ref = parallel_bili[position]
+                    try:
+                        resolved[position] = future.result()
+                    except CancelledError:
+                        for pending in futures:
+                            pending.cancel()
+                        raise CancelledError("操作已取消") from None
+                    except DouyinError as exc:
+                        failed[position] = exc.message
+                        self._notify_log(
+                            on_log, f"  ✗ {ref.label}：{exc.message}"
+                        )
+            for position in range(len(parallel_bili)):
+                ref = parallel_bili[position]
+                if position in failed:
+                    failures.append((ref.label, failed[position]))
+                    continue
+                items = resolved.get(position) or []
+                announce(items, collect(items))
+
+        for ref in sequential:
             if self._cancelled():
                 raise CancelledError("操作已取消")
-            self._notify_log(
-                on_log, f"[{index}/{len(refs)}] 正在解析 {ref.label} …"
-            )
+            if ref.platform == "douyin" and not browser_install:
+                browser_install = find_own_browser()
+            self._notify_log(on_log, f"正在解析 {ref.label} …")
             try:
-                if ref.platform == "bilibili":
-                    items = self.resolve_bilibili_video_link(
-                        BilibiliVideoRef(
-                            url=ref.url,
-                            bvid=(
-                                ref.video_id
-                                if ref.video_id.lower().startswith("bv")
-                                else ""
-                            ),
-                            aid=(
-                                ref.video_id[2:]
-                                if ref.video_id.lower().startswith("av")
-                                else ""
-                            ),
-                            page=ref.page,
-                            short_url=ref.short_url,
-                            raw=ref.raw,
-                        ),
-                        split_parts=split_parts,
-                        on_log=on_log,
-                    )
-                elif ref.platform == "kuaishou":
-                    if browser_install:
-                        items = [self.resolve_kuaishou_video_link_browser(
-                            ref, browser_install, on_log=on_log
-                        )]
-                    else:
-                        items = [self.resolve_kuaishou_video_link(
-                            ref, on_log=on_log
-                        )]
-                else:
-                    if not browser_install:
-                        browser_install = find_own_browser()
-                    if not browser_install:
-                        raise DouyinError(
-                            "没有找到可用的 Edge/Chrome，无法解析抖音链接。"
-                        )
-                    items = [self.resolve_douyin_video_link(
-                        ref, browser_install, background=background,
-                        on_log=on_log,
-                    )]
+                items = self._resolve_single_link(
+                    ref, split_parts, on_log, browser_install, background
+                )
             except CancelledError:
                 raise
             except DouyinError as exc:
@@ -3902,19 +4116,7 @@ class DouyinClient:
                     on_log, f"  ✗ {ref.label}：{exc.message}"
                 )
                 continue
-            added = 0
-            for video in items:
-                if video.aweme_id in seen:
-                    continue
-                seen.add(video.aweme_id)
-                videos.append(video)
-                added += 1
-            if added and ref.platform == "bilibili":
-                self._notify_log(
-                    on_log,
-                    f"  ✓ {items[0].desc[:56]}"
-                    f"（{added} 条{'，作者：' + items[0].author if items[0].author else ''}）",
-                )
+            announce(items, collect(items))
         if not videos:
             reason = failures[0][1] if failures else "没有解析到视频。"
             raise DouyinError(reason)
@@ -4799,6 +5001,14 @@ class Store:
             "window_geometry": "1080x760",
             "browser_mode": True,
             "browser_choice": "auto",
+            "jobs": 3,
+            "resume": True,
+            "audio_only": False,
+            "save_cover": False,
+            "open_after": False,
+            "speed_limit_kbps": 0,
+            "dark_mode": False,
+            "column_widths": {},
         }
         defaults.update(self.settings_store.data)
         old_output = str(defaults.get("output_dir") or "")
@@ -4954,14 +5164,55 @@ class Downloader:
         client: HttpClient,
         progress_cb: Optional[Callable[[dict], None]] = None,
         prefer_original: bool = False,
+        concurrency: int = 3,
+        resume: bool = True,
+        audio_only: bool = False,
+        save_cover: bool = False,
+        speed_limit_kbps: int = 0,
     ):
         self.output_dir = Path(output_dir)
         self.store = store
         self.client = client
         self.progress_cb = progress_cb
         self.prefer_original = bool(prefer_original)
+        self.concurrency = max(1, min(8, _to_int(concurrency, 3)))
+        self.resume = bool(resume)
+        self.audio_only = bool(audio_only)
+        self.save_cover = bool(save_cover)
+        self.speed_limit_kbps = max(0, _to_int(speed_limit_kbps, 0))
         self.ffmpeg = find_ffmpeg()
-        self._ffmpeg_warned = False
+        # Workers created per thread share this dict so notes only print once.
+        self._state = {"ffmpeg_warned": False}
+        self._apply_client_limits(client)
+
+    def _apply_client_limits(self, client) -> None:
+        try:
+            client.resume = self.resume
+            client.speed_limit_kbps = self.speed_limit_kbps
+        except Exception:
+            pass
+
+    def _spawn_worker(self) -> "Downloader":
+        """A one-video Downloader with its own HTTP client/opener."""
+        base = self.client
+        clone = getattr(base, "clone", None)
+        client = clone() if callable(clone) else base
+        worker = Downloader(
+            self.output_dir,
+            self.store,
+            client,
+            progress_cb=None,
+            prefer_original=self.prefer_original,
+            concurrency=1,
+            resume=self.resume,
+            audio_only=self.audio_only,
+            save_cover=self.save_cover,
+            speed_limit_kbps=self.speed_limit_kbps,
+        )
+        worker.progress_cb = self.progress_cb
+        worker.ffmpeg = self.ffmpeg
+        worker._state = self._state
+        return worker
 
     def _emit(self, event: dict) -> None:
         if self.progress_cb:
@@ -4997,74 +5248,55 @@ class Downloader:
                          target_dir: Path, cancel_event=None) -> DownloadResult:
         folder = target_dir / self.build_stem(video)
         folder.mkdir(parents=True, exist_ok=True)
-        total_items = sum(1 + (1 if item.get("live_video_urls") else 0) for item in video.image_items)
-        done_items = 0
-        image_ok = 0
-        last_error = ""
-        for index, item in enumerate(video.image_items, start=1):
-            if cancel_event and cancel_event.is_set():
-                return DownloadResult(video, "cancelled", str(folder), "已取消")
-            urls = item.get("image_urls") or []
-            image_target = None
-            for url in urls[:4]:
-                if cancel_event and cancel_event.is_set():
-                    return DownloadResult(video, "cancelled", str(folder), "已取消")
-                ext = image_extension(url)
-                image_target = folder / f"image_{index:02d}{ext}"
-                part = image_target.with_suffix(image_target.suffix + ".part")
-                try:
-                    self._emit({"type": "start", "video": video, "target": str(image_target)})
-                    self.client.stream_to_file(
-                        url, str(part),
-                        progress=lambda done, total, speed: self._emit({
-                            "type": "progress", "video": video,
-                            "bytes": done, "total": total, "speed": speed,
-                        }),
-                        cancel_event=cancel_event,
-                    )
-                    os.replace(part, image_target)
-                    image_ok += 1
-                    done_items += 1
-                    last_error = ""
-                    break
-                except CancelledError:
-                    return DownloadResult(video, "cancelled", str(folder), "已取消")
-                except (DouyinError, OSError) as exc:
-                    last_error = str(exc)
-                    try:
-                        if part.exists():
-                            part.unlink()
-                    except OSError:
-                        pass
-            # live photo 的短视频也保存下来
-            for live_url in (item.get("live_video_urls") or [])[:4]:
-                if cancel_event and cancel_event.is_set():
-                    return DownloadResult(video, "cancelled", str(folder), "已取消")
-                live_target = folder / f"image_{index:02d}_live.mp4"
-                part = live_target.with_suffix(".mp4.part")
-                try:
-                    self.client.stream_to_file(
-                        live_url, str(part),
-                        progress=lambda done, total, speed: self._emit({
-                            "type": "progress", "video": video,
-                            "bytes": done, "total": total, "speed": speed,
-                        }),
-                        cancel_event=cancel_event,
-                    )
-                    os.replace(part, live_target)
-                    done_items += 1
-                    break
-                except CancelledError:
-                    return DownloadResult(video, "cancelled", str(folder), "已取消")
-                except (DouyinError, OSError) as exc:
-                    last_error = str(exc)
-                    try:
-                        if part.exists():
-                            part.unlink()
-                    except OSError:
-                        pass
-        if image_ok == 0:
-            reason = last_error or "图片地址下载失败"
+        items = list(video.image_items or [])
+        counters = {"ok": 0, "error": "", "stopped": False}
+        lock = threading.Lock()
+        local = threading.local()
+
+        def worker_for_thread() -> "Downloader":
+            """One HTTP client per thread keeps urllib state private."""
+            worker = getattr(local, "worker", None)
+            if worker is None:
+                worker = self._spawn_worker()
+                local.worker = worker
+            return worker
+
+        def one(index: int, item: dict) -> None:
+            if (cancel_event and cancel_event.is_set()) or counters["stopped"]:
+                with lock:
+                    counters["stopped"] = True
+                return
+            ok, error = worker_for_thread()._download_image_item(
+                video, folder, index, item, cancel_event
+            )
+            with lock:
+                if ok:
+                    counters["ok"] += 1
+                elif error and not counters["error"]:
+                    counters["error"] = error
+                if error == "已取消":
+                    counters["stopped"] = True
+                    counters["cancelled"] = True
+
+        if items:
+            workers = max(1, min(4, len(items)))
+            if workers == 1:
+                for index, item in enumerate(items, start=1):
+                    one(index, item)
+                    if counters["stopped"]:
+                        break
+            else:
+                with concurrent.futures.ThreadPoolExecutor(
+                    max_workers=workers, thread_name_prefix="img"
+                ) as pool:
+                    list(pool.map(
+                        lambda pair: one(*pair),
+                        list(enumerate(items, start=1)),
+                    ))
+        if counters.get("cancelled"):
+            return DownloadResult(video, "cancelled", str(folder), "已取消")
+        if not counters["ok"]:
+            reason = counters["error"] or "图片地址下载失败"
             self._emit({"type": "failed", "video": video, "reason": reason})
             return DownloadResult(video, "failed", str(folder), reason)
         sidecar = self.store.write_sidecar(video, user, folder)
@@ -5074,6 +5306,77 @@ class Downloader:
             "path": str(folder), "sidecar": str(sidecar),
         })
         return DownloadResult(video, "downloaded", str(folder))
+
+    def _download_image_item(
+        self,
+        video: VideoMeta,
+        folder: Path,
+        index: int,
+        item: dict,
+        cancel_event=None,
+    ) -> tuple[bool, str]:
+        """Download one 图文 item (image plus optional live photo clip)."""
+        last_error = ""
+        ok = False
+        for url in (item.get("image_urls") or [])[:4]:
+            if cancel_event and cancel_event.is_set():
+                return False, "已取消"
+            ext = image_extension(url)
+            image_target = folder / f"image_{index:02d}{ext}"
+            part = image_target.with_suffix(image_target.suffix + ".part")
+            try:
+                self._emit({
+                    "type": "start", "video": video,
+                    "target": str(image_target),
+                })
+                self.client.stream_to_file(
+                    url, str(part),
+                    progress=lambda done, total, speed: self._emit({
+                        "type": "progress", "video": video,
+                        "bytes": done, "total": total, "speed": speed,
+                    }),
+                    cancel_event=cancel_event,
+                )
+                os.replace(part, image_target)
+                ok = True
+                last_error = ""
+                break
+            except CancelledError:
+                return False, "已取消"
+            except (DouyinError, OSError) as exc:
+                last_error = str(exc)
+                try:
+                    if part.exists():
+                        part.unlink()
+                except OSError:
+                    pass
+        # live photo 的短视频也保存下来
+        for live_url in (item.get("live_video_urls") or [])[:4]:
+            if cancel_event and cancel_event.is_set():
+                return False, "已取消"
+            live_target = folder / f"image_{index:02d}_live.mp4"
+            part = live_target.with_suffix(".mp4.part")
+            try:
+                self.client.stream_to_file(
+                    live_url, str(part),
+                    progress=lambda done, total, speed: self._emit({
+                        "type": "progress", "video": video,
+                        "bytes": done, "total": total, "speed": speed,
+                    }),
+                    cancel_event=cancel_event,
+                )
+                os.replace(part, live_target)
+                break
+            except CancelledError:
+                return False, "已取消"
+            except (DouyinError, OSError) as exc:
+                last_error = last_error or str(exc)
+                try:
+                    if part.exists():
+                        part.unlink()
+                except OSError:
+                    pass
+        return ok, ("" if ok else last_error)
 
     def _bilibili_query_and_cid(
         self, video: VideoMeta
@@ -5282,10 +5585,11 @@ class Downloader:
                     + (completed.stderr or "")[-200:]
                 )
             os.replace(merged, target)
-            self.store.write_sidecar(video, user, target)
-            self.store.mark_downloaded(video, user, target)
-            self._emit({"type": "done", "video": video, "path": str(target)})
-            return DownloadResult(video, "downloaded", str(target))
+            final = self._post_process(video, target)
+            self.store.write_sidecar(video, user, final)
+            self.store.mark_downloaded(video, user, final)
+            self._emit({"type": "done", "video": video, "path": str(final)})
+            return DownloadResult(video, "downloaded", str(final))
         except CancelledError:
             return DownloadResult(video, "cancelled", str(part), "已取消")
         except (DouyinError, OSError, subprocess.SubprocessError) as exc:
@@ -5309,6 +5613,8 @@ class Downloader:
         user: UserProfile,
         cancel_event: Optional[threading.Event] = None,
     ) -> DownloadResult:
+        if cancel_event and cancel_event.is_set():
+            return DownloadResult(video, "cancelled", reason="已取消")
         existing = self.store.is_downloaded(video.aweme_id)
         if existing:
             self._emit({
@@ -5332,8 +5638,8 @@ class Downloader:
             return DownloadResult(video, "skipped", str(target))
 
         if video.platform == "bilibili" and self.prefer_original:
-            if not self.ffmpeg and not self._ffmpeg_warned:
-                self._ffmpeg_warned = True
+            if not self.ffmpeg and not self._state.get("ffmpeg_warned"):
+                self._state["ffmpeg_warned"] = True
                 self._emit({
                     "type": "note",
                     "video": video,
@@ -5387,10 +5693,11 @@ class Downloader:
                 if part.stat().st_size <= 1024:
                     raise DouyinError("下载文件无效")
                 os.replace(part, target)
-                self.store.write_sidecar(video, user, target)
-                self.store.mark_downloaded(video, user, target)
-                self._emit({"type": "done", "video": video, "path": str(target)})
-                return DownloadResult(video, "downloaded", str(target))
+                final = self._post_process(video, target)
+                self.store.write_sidecar(video, user, final)
+                self.store.mark_downloaded(video, user, final)
+                self._emit({"type": "done", "video": video, "path": str(final)})
+                return DownloadResult(video, "downloaded", str(final))
             except CancelledError:
                 return DownloadResult(video, "cancelled", str(part), "已取消")
             except (DouyinError, OSError) as exc:
@@ -5413,19 +5720,154 @@ class Downloader:
         })
         return DownloadResult(video, "failed", reason=last_error or "下载失败")
 
+    def _post_process(self, video: VideoMeta, target: Path) -> Path:
+        """Apply the optional audio-only / cover extraction to a saved video."""
+        final = target
+        if self.audio_only:
+            audio = self._extract_audio(target)
+            if audio is not None:
+                final = audio
+                try:
+                    target.unlink()
+                except OSError:
+                    pass
+            elif not self._state.get("audio_warned"):
+                self._state["audio_warned"] = True
+                self._emit({
+                    "type": "note", "video": video,
+                    "message": "未找到可用的 ffmpeg，已保留原始 MP4。",
+                })
+        if self.save_cover and video.cover_url:
+            self._save_cover(video, final)
+        return final
+
+    def _extract_audio(self, source: Path) -> Optional[Path]:
+        """Pull the audio track out of a downloaded video (m4a, mp3 fallback)."""
+        ffmpeg = self.ffmpeg or find_ffmpeg()
+        if not ffmpeg:
+            return None
+        try:
+            if not source.exists() or source.stat().st_size <= 1024:
+                return None
+        except OSError:
+            return None
+        self.ffmpeg = ffmpeg
+        direct = source.with_suffix(".m4a")
+        if (
+            self._run_ffmpeg(ffmpeg, [
+                "-i", str(source), "-vn", "-c:a", "copy",
+                "-movflags", "+faststart", str(direct),
+            ])
+            and direct.exists()
+            and direct.stat().st_size > 1024
+        ):
+            return direct
+        encoded = source.with_suffix(".mp3")
+        if (
+            self._run_ffmpeg(ffmpeg, [
+                "-i", str(source), "-vn", "-c:a", "libmp3lame",
+                "-q:a", "4", str(encoded),
+            ])
+            and encoded.exists()
+            and encoded.stat().st_size > 1024
+        ):
+            return encoded
+        return None
+
+    @staticmethod
+    def _run_ffmpeg(ffmpeg: str, arguments: list[str]) -> bool:
+        command = [ffmpeg, "-y", "-v", "error", *arguments]
+        try:
+            completed = subprocess.run(
+                command,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=900,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        except (OSError, subprocess.SubprocessError):
+            return False
+        return completed.returncode == 0
+
+    def _save_cover(self, video: VideoMeta, reference: Path) -> None:
+        """Save the poster frame next to the media file when requested."""
+        target = reference.parent / (self.build_stem(video) + ".cover.jpg")
+        part = target.with_suffix(".jpg.part")
+        try:
+            if target.exists() and target.stat().st_size > 512:
+                return
+            self.client.stream_to_file(
+                video.cover_url,
+                str(part),
+                referer=PLATFORM_REFERERS.get(
+                    video.platform, PLATFORM_REFERERS["douyin"]
+                ),
+            )
+            os.replace(part, target)
+        except (CancelledError, DouyinError, OSError):
+            try:
+                if part.exists():
+                    part.unlink()
+            except OSError:
+                pass
+
     def download_many(
         self,
         videos: list[VideoMeta],
         user: UserProfile,
         cancel_event: Optional[threading.Event] = None,
     ) -> list[DownloadResult]:
-        results = []
-        for video in videos:
-            if cancel_event and cancel_event.is_set():
-                results.append(DownloadResult(video, "cancelled", reason="已取消"))
-                break
-            results.append(self.download_one(video, user, cancel_event))
-        return results
+        videos = list(videos)
+        if not videos:
+            return []
+        workers = min(self.concurrency, len(videos))
+        if workers <= 1:
+            results: list[DownloadResult] = []
+            for video in videos:
+                if cancel_event and cancel_event.is_set():
+                    results.append(
+                        DownloadResult(video, "cancelled", reason="已取消")
+                    )
+                    break
+                results.append(self.download_one(video, user, cancel_event))
+            return results
+
+        finished: list[Optional[DownloadResult]] = [None] * len(videos)
+        with concurrent.futures.ThreadPoolExecutor(
+            max_workers=workers, thread_name_prefix="dl"
+        ) as pool:
+            futures = {
+                pool.submit(
+                    self._spawn_worker().download_one,
+                    video, user, cancel_event,
+                ): index
+                for index, video in enumerate(videos)
+            }
+            for future in concurrent.futures.as_completed(futures):
+                index = futures[future]
+                video = videos[index]
+                try:
+                    finished[index] = future.result()
+                except CancelledError:
+                    finished[index] = DownloadResult(
+                        video, "cancelled", reason="已取消"
+                    )
+                except DouyinError as exc:
+                    finished[index] = DownloadResult(
+                        video, "failed", reason=exc.message
+                    )
+                except Exception as exc:
+                    LOGGER.exception("parallel download failed")
+                    finished[index] = DownloadResult(
+                        video, "failed", reason=str(exc)
+                    )
+        return [
+            item if item is not None
+            else DownloadResult(video, "failed", reason="未完成")
+            for item, video in zip(finished, videos)
+        ]
 
 class DouyinApp:
     def __init__(self, root, store: Store):
@@ -5446,6 +5888,12 @@ class DouyinApp:
         self.closing = False
         self._destroyed = False
         self._close_deadline = 0.0
+        self.status_by_id: dict[str, str] = {}
+        self.file_progress: dict[str, float] = {}
+        self.file_speed: dict[str, float] = {}
+        self.counts = {"ok": 0, "skip": 0, "fail": 0}
+        self.sort_state: tuple[str, bool] = ("date", True)
+        self.dark_mode = bool(self.settings.get("dark_mode", False))
         self.root.title(APP_TITLE)
         self._restore_geometry()
         self.root.minsize(
@@ -5453,12 +5901,19 @@ class DouyinApp:
             min(760, max(620, self.root.winfo_screenheight() - 60)),
         )
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
+        apply_theme_palette(self.dark_mode)
         self._setup_theme()
         self._build_ui()
+        try:
+            self.root.bind("<Control-f>", lambda _event: self._focus_filter())
+            self.root.bind("<Control-d>", lambda _event: self.on_download())
+            self.root.bind("<Escape>", lambda _event: self.on_cancel())
+        except Exception:
+            pass
         self.root.after(100, self._poll_events)
         self._log(
             f"应用已启动 v{APP_VERSION}。支持抖音 / 快手 / B站；"
-            "B站自动翻页、后台读取和三平台视频链接均已启用。"
+            "并发下载、断点续传、仅音频与封面保存均已启用。"
         )
 
     def _restore_geometry(self) -> None:
@@ -5478,7 +5933,9 @@ class DouyinApp:
             ):
                 width, height = saved_w, saved_h
         width = max(1000, min(width, screen_w - 20))
-        height = max(700, min(height, screen_h - 70))
+        # v1.9 增加了读取/下载选项两行，给列表留出更多可见行数。
+        min_height = 820 if screen_h >= 960 else max(700, screen_h - 90)
+        height = max(min_height, min(height, screen_h - 70))
         x = max(0, (screen_w - width) // 2)
         y = max(0, (screen_h - height) // 2 - 10)
         pos = re.search(r"([+-]\d+)([+-]\d+)$", saved)
@@ -5550,9 +6007,9 @@ class DouyinApp:
             font=(UI_FONT, 9),
         )
         self.style.configure(
-            "TEntry", fieldbackground=c["card"], foreground=c["text"],
-            bordercolor=c["border"], lightcolor=c["border"],
-            darkcolor=c["border"], insertcolor=c["text"], padding=6,
+            "TEntry", fieldbackground=c["entry_bg"], foreground=c["text"],
+            bordercolor=c["border"], lightcolor=c["entry_bg"],
+            darkcolor=c["entry_bg"], insertcolor=c["text"], padding=6,
         )
         self.style.map(
             "TEntry",
@@ -5563,24 +6020,55 @@ class DouyinApp:
         self.style.configure(
             "TCombobox", fieldbackground=c["card"], background=c["card"],
             foreground=c["text"], arrowcolor=c["muted"],
-            bordercolor=c["border"], padding=5,
+            bordercolor=c["border"], lightcolor=c["card"],
+            darkcolor=c["card"], padding=5,
         )
         self.style.map(
             "TCombobox",
             fieldbackground=[("readonly", c["card"])],
+            foreground=[("readonly", c["text"])],
             bordercolor=[("focus", c["accent"])],
+            lightcolor=[("focus", c["accent"])],
+            darkcolor=[("focus", c["accent"])],
+        )
+        try:
+            self.root.option_add("*TCombobox*Listbox.background", c["card"])
+            self.root.option_add("*TCombobox*Listbox.foreground", c["text"])
+            self.root.option_add(
+                "*TCombobox*Listbox.selectBackground", c["accent_soft"]
+            )
+            self.root.option_add(
+                "*TCombobox*Listbox.selectForeground", c["accent_text"]
+            )
+        except Exception:
+            pass
+        self.style.configure(
+            "Search.TEntry", fieldbackground=c["entry_bg"],
+            foreground=c["text"], bordercolor=c["border"],
+            lightcolor=c["entry_bg"], darkcolor=c["entry_bg"],
+            insertcolor=c["text"], padding=(7, 5),
+        )
+        self.style.map(
+            "Search.TEntry",
+            bordercolor=[("focus", c["accent"])],
+            lightcolor=[("focus", c["accent"])],
+            darkcolor=[("focus", c["accent"])],
         )
         self.style.configure(
-            "TButton", background="#f7f8fc", foreground=c["text"],
-            bordercolor="#d6dbe5", lightcolor="#f7f8fc",
-            darkcolor="#f7f8fc", padding=(12, 7), font=font,
+            "TButton", background=c["button_bg"], foreground=c["text"],
+            bordercolor=c["button_border"], lightcolor=c["button_bg"],
+            darkcolor=c["button_bg"], padding=(12, 7), font=font,
             relief="flat",
         )
         self.style.map(
             "TButton",
-            background=[("active", "#eef1f7"), ("disabled", "#f5f6f9")],
+            background=[
+                ("pressed", c["button_press"]),
+                ("active", c["button_hover"]),
+                ("disabled", c["disabled_bg"]),
+            ],
             foreground=[("disabled", c["faint"])],
-            bordercolor=[("active", "#c9ceda")],
+            bordercolor=[("active", c["button_border"])],
         )
         self.style.configure(
             "Primary.TButton", background=c["accent"], foreground="#ffffff",
@@ -5592,12 +6080,12 @@ class DouyinApp:
             background=[
                 ("active", c["accent_hover"]),
                 ("pressed", c["accent_text"]),
-                ("disabled", "#f3c7d6"),
+                ("disabled", c["accent_soft"]),
             ],
-            foreground=[("disabled", "#fff7fa")],
+            foreground=[("disabled", c["muted"])],
             bordercolor=[
                 ("active", c["accent_hover"]),
-                ("disabled", "#f3c7d6"),
+                ("disabled", c["accent_soft"]),
             ],
             lightcolor=[("active", c["accent_hover"])],
             darkcolor=[("active", c["accent_hover"])],
@@ -5613,11 +6101,20 @@ class DouyinApp:
         )
         self.style.configure(
             "Danger.TButton", background=c["card"], foreground=c["red"],
-            bordercolor="#f0c9c9", padding=(12, 7),
+            bordercolor=c["red_soft"], padding=(12, 7),
         )
         self.style.map(
             "Danger.TButton",
-            background=[("active", "#fdf0f0"), ("disabled", "#f7f7f9")],
+            background=[("active", c["red_soft"]), ("disabled", c["disabled_bg"])],
+            foreground=[("disabled", c["faint"])],
+        )
+        self.style.configure(
+            "Success.TButton", background=c["card"], foreground=c["green"],
+            bordercolor=c["green_soft"], padding=(10, 6), font=(UI_FONT, 9),
+        )
+        self.style.map(
+            "Success.TButton",
+            background=[("active", c["green_soft"]), ("disabled", c["disabled_bg"])],
             foreground=[("disabled", c["faint"])],
         )
         self.style.configure(
@@ -5626,12 +6123,12 @@ class DouyinApp:
         self.style.configure(
             "TNotebook.Tab", background="#e8ebf2", foreground=c["muted"],
             padding=(18, 9), font=(UI_FONT, 10),
-            bordercolor=c["border"], lightcolor="#e8ebf2",
-            darkcolor="#e8ebf2",
+            bordercolor=c["border"], lightcolor=c["tab_bg"],
+            darkcolor=c["tab_bg"],
         )
         self.style.map(
             "TNotebook.Tab",
-            background=[("selected", c["card"]), ("active", "#eef1f6")],
+            background=[("selected", c["card"]), ("active", c["tab_hover"])],
             foreground=[("selected", c["accent_text"]), ("active", c["text"])],
             expand=[("selected", (0, 0, 0, 0))],
         )
@@ -5659,12 +6156,12 @@ class DouyinApp:
             rowheight=30, font=(UI_FONT, 9),
         )
         self.style.configure(
-            "Treeview.Heading", background="#eef1f6", foreground=c["muted"],
+            "Treeview.Heading", background=c["heading_bg"], foreground=c["muted"],
             relief="flat", borderwidth=0, padding=(8, 7),
             font=(UI_FONT, 9, "bold"),
         )
         self.style.map(
-            "Treeview.Heading", background=[("active", "#e6eaf1")]
+            "Treeview.Heading", background=[("active", c["heading_hover"])]
         )
         self.style.map(
             "Treeview",
@@ -5672,14 +6169,18 @@ class DouyinApp:
             foreground=[("selected", c["text"])],
         )
         self.style.configure(
-            "Horizontal.TProgressbar", troughcolor="#e8ebf2",
-            background=c["accent"], bordercolor="#e8ebf2",
+            "Horizontal.TProgressbar", troughcolor=c["trough"],
+            background=c["accent"], bordercolor=c["trough"],
             lightcolor=c["accent"], darkcolor=c["accent"], thickness=8,
         )
         self.style.configure(
-            "Vertical.TScrollbar", background="#dfe3eb", troughcolor=c["card"],
+            "Vertical.TScrollbar", background=c["scroll_bg"], troughcolor=c["card"],
             bordercolor=c["card"], arrowcolor=c["muted"],
-            lightcolor="#dfe3eb", darkcolor="#dfe3eb", width=12,
+            lightcolor=c["scroll_bg"], darkcolor=c["scroll_bg"], width=12,
+        )
+        self.style.map(
+            "Vertical.TScrollbar",
+            background=[("active", c["scroll_active"])],
         )
 
     @staticmethod
@@ -5708,36 +6209,14 @@ class DouyinApp:
 
     def _build_ui(self) -> None:
         c = UI_COLORS
-        header = tk.Frame(self.root, bg=c["header"], height=90)
-        header.pack(fill="x")
-        header.pack_propagate(False)
-        brand = tk.Frame(header, bg=c["header"])
-        brand.pack(side="left", fill="y", padx=(22, 0))
-        tk.Label(
-            brand, text="日常视频提取器", bg=c["header"], fg="#ffffff",
-            font=(UI_FONT, 17, "bold"),
-        ).pack(anchor="w", pady=(15, 0))
-        tk.Label(
-            brand, text="抖音 · 快手 · B站   本地批量提取与下载",
-            bg=c["header"], fg="#aeb6c9", font=(UI_FONT, 9),
-        ).pack(anchor="w", pady=(2, 0))
-        header_right = tk.Frame(header, bg=c["header"])
-        header_right.pack(side="right", padx=(0, 22))
-        tk.Label(
-            header_right, text=f"v{APP_VERSION}", bg=c["header_soft"],
-            fg="#e6eaf3", font=(UI_FONT, 9, "bold"), padx=10, pady=4,
-        ).pack(side="right")
-        tk.Label(
-            header_right, text="浏览器登录态 · 数据只留在本机",
-            bg=c["header"], fg="#8f98ad", font=(UI_FONT, 9),
-        ).pack(side="right", padx=(0, 12))
+        self._build_header()
         tk.Frame(self.root, bg=c["accent"], height=3).pack(fill="x")
 
-        body = ttk.Frame(self.root, padding=(18, 12, 18, 10))
+        body = ttk.Frame(self.root, padding=(16, 10, 16, 8))
         body.pack(fill="both", expand=True)
 
         out_card = self._card(body, (14, 10))
-        out_card.pack(fill="x", pady=(0, 10))
+        out_card.pack(fill="x", pady=(0, 8))
         out_card.columnconfigure(1, weight=1)
         tk.Label(
             out_card, text="保存到", bg=c["card"], fg=c["muted"],
@@ -5761,8 +6240,81 @@ class DouyinApp:
             command=self.open_settings,
         ).grid(row=0, column=4, padx=(2, 0))
 
+        read_opts = tk.Frame(out_card, bg=c["card"])
+        read_opts.grid(row=1, column=0, columnspan=5, sticky="w", pady=(9, 0))
+        self.browser_var = tk.BooleanVar(
+            value=bool(self.settings.get("browser_mode", True))
+        )
+        self._checkbutton(
+            read_opts, "本机浏览器登录态", self.browser_var,
+        ).pack(side="left")
+        self.auto_page_var = tk.BooleanVar(
+            value=bool(self.settings.get("bilibili_auto_page", True))
+        )
+        self._checkbutton(
+            read_opts, "B站自动翻页", self.auto_page_var,
+        ).pack(side="left", padx=(18, 0))
+        self.background_var = tk.BooleanVar(
+            value=bool(self.settings.get("background_read", True))
+        )
+        self._checkbutton(
+            read_opts, "后台读取（不弹窗口）", self.background_var,
+        ).pack(side="left", padx=(18, 0))
+        self.original_var = tk.BooleanVar(
+            value=bool(self.settings.get("bilibili_original", True))
+        )
+        self._checkbutton(
+            read_opts, "B站原画", self.original_var,
+        ).pack(side="left", padx=(18, 0))
+
+        download_opts = tk.Frame(out_card, bg=c["card"])
+        download_opts.grid(
+            row=2, column=0, columnspan=5, sticky="w", pady=(7, 0)
+        )
+        tk.Label(
+            download_opts, text="并发下载", bg=c["card"], fg=c["muted"],
+            font=(UI_FONT, 9),
+        ).pack(side="left")
+        self.jobs_var = tk.StringVar(value=str(self.settings.get("jobs", 3)))
+        jobs_box = ttk.Combobox(
+            download_opts, textvariable=self.jobs_var, width=3,
+            state="readonly", values=("1", "2", "3", "4", "5", "6", "8"),
+        )
+        jobs_box.pack(side="left", padx=(6, 18))
+        jobs_box.bind(
+            "<<ComboboxSelected>>", lambda _event: self._save_download_prefs()
+        )
+        self.resume_var = tk.BooleanVar(
+            value=bool(self.settings.get("resume", True))
+        )
+        self._checkbutton(
+            download_opts, "断点续传", self.resume_var,
+            command=self._save_download_prefs,
+        ).pack(side="left")
+        self.audio_var = tk.BooleanVar(
+            value=bool(self.settings.get("audio_only", False))
+        )
+        self._checkbutton(
+            download_opts, "仅音频 (m4a)", self.audio_var,
+            command=self._save_download_prefs,
+        ).pack(side="left", padx=(18, 0))
+        self.cover_var = tk.BooleanVar(
+            value=bool(self.settings.get("save_cover", False))
+        )
+        self._checkbutton(
+            download_opts, "保存封面", self.cover_var,
+            command=self._save_download_prefs,
+        ).pack(side="left", padx=(18, 0))
+        self.open_after_var = tk.BooleanVar(
+            value=bool(self.settings.get("open_after", False))
+        )
+        self._checkbutton(
+            download_opts, "完成后打开目录", self.open_after_var,
+            command=self._save_download_prefs,
+        ).pack(side="left", padx=(18, 0))
+
         self.notebook = ttk.Notebook(body)
-        self.notebook.pack(fill="x", pady=(0, 10))
+        self.notebook.pack(fill="x", pady=(0, 8))
         author_tab = ttk.Frame(
             self.notebook, padding=(14, 10), style="Card.TFrame"
         )
@@ -5838,40 +6390,12 @@ class DouyinApp:
         )
         self.end_entry.pack(side="left")
 
-        options_row = tk.Frame(author_tab, bg=c["card"])
-        options_row.grid(
-            row=3, column=0, columnspan=4, sticky="w", pady=(7, 0)
-        )
-        self.browser_var = tk.BooleanVar(
-            value=bool(self.settings.get("browser_mode", True))
-        )
-        self._checkbutton(
-            options_row, "本机浏览器登录态", self.browser_var,
-        ).pack(side="left")
-        self.auto_page_var = tk.BooleanVar(
-            value=bool(self.settings.get("bilibili_auto_page", True))
-        )
-        self._checkbutton(
-            options_row, "B站自动翻页", self.auto_page_var,
-        ).pack(side="left", padx=(16, 0))
-        self.background_var = tk.BooleanVar(
-            value=bool(self.settings.get("background_read", True))
-        )
-        self._checkbutton(
-            options_row, "后台读取（不弹窗口）", self.background_var,
-        ).pack(side="left", padx=(16, 0))
-        self.original_var = tk.BooleanVar(
-            value=bool(self.settings.get("bilibili_original", True))
-        )
-        self._checkbutton(
-            options_row, "B站原画", self.original_var,
-        ).pack(side="left", padx=(16, 0))
         tk.Label(
             author_tab,
-            text="B站/抖音用独立配置后台读取，不关闭你正在用的浏览器；"
-                 "快手需要登录态，会先关闭一次浏览器。",
+            text="B站用独立配置后台读取，不关闭你正在用的浏览器；"
+                 "抖音、快手需要登录态，会先关闭一次浏览器再无窗口读取。",
             bg=c["card"], fg=c["faint"], font=(UI_FONT, 9),
-        ).grid(row=4, column=0, columnspan=4, sticky="w", pady=(4, 0))
+        ).grid(row=3, column=0, columnspan=4, sticky="w", pady=(6, 0))
 
         links_tab.columnconfigure(0, weight=1)
         ttk.Label(
@@ -5881,7 +6405,7 @@ class DouyinApp:
             style="Muted.TLabel",
         ).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 8))
         link_box = tk.Frame(
-            links_tab, bg="#fbfcfe",
+            links_tab, bg=c["entry_bg"],
             highlightbackground=c["border"], highlightthickness=1, bd=0,
         )
         link_box.grid(row=1, column=0, columnspan=2, sticky="nsew")
@@ -5889,7 +6413,7 @@ class DouyinApp:
         link_box.rowconfigure(0, weight=1)
         self.link_text = tk.Text(
             link_box, height=3, width=1, wrap="word", relief="flat", bd=0,
-            bg="#fbfcfe", fg=c["text"], insertbackground=c["text"],
+            bg=c["entry_bg"], fg=c["text"], insertbackground=c["text"],
             font=(UI_FONT, 10), padx=9, pady=7,
             selectbackground=c["accent_soft"], selectforeground=c["text"],
         )
@@ -5932,9 +6456,9 @@ class DouyinApp:
         result_card = self._card(body, (14, 8))
         result_card.pack(fill="both", expand=True, pady=(0, 8))
         result_card.columnconfigure(0, weight=1)
-        result_card.rowconfigure(1, weight=1)
+        result_card.rowconfigure(2, weight=1)
         result_head = tk.Frame(result_card, bg=c["card"])
-        result_head.grid(row=0, column=0, sticky="ew", pady=(0, 8))
+        result_head.grid(row=0, column=0, sticky="ew")
         tk.Label(
             result_head, text="作品列表", bg=c["card"], fg=c["text"],
             font=(UI_FONT, 11, "bold"),
@@ -5963,30 +6487,79 @@ class DouyinApp:
             command=self.select_all,
         ).pack(side="right", padx=(0, 8))
 
+        tools_row = tk.Frame(result_card, bg=c["card"])
+        tools_row.grid(row=1, column=0, sticky="ew", pady=(8, 6))
+        self.filter_var = tk.StringVar()
+        self.filter_var.trace_add("write", lambda *_args: self._apply_filter())
+        self.filter_entry = ttk.Entry(
+            tools_row, textvariable=self.filter_var, width=24,
+            style="Search.TEntry",
+        )
+        self.filter_entry.pack(side="left")
+        self.filter_entry.bind(
+            "<Escape>", lambda _event: self.filter_var.set("")
+        )
+        tk.Label(
+            tools_row, text="搜索标题 / 日期 / 状态", bg=c["card"],
+            fg=c["faint"], font=(UI_FONT, 9),
+        ).pack(side="left", padx=(8, 0))
+        self.only_new_var = tk.BooleanVar(value=False)
+        self._checkbutton(
+            tools_row, "只看未下载", self.only_new_var,
+            command=self._apply_filter,
+        ).pack(side="left", padx=(16, 0))
+        self.export_btn = ttk.Button(
+            tools_row, text="导出 CSV", style="Ghost.TButton",
+            command=self.export_csv,
+        )
+        self.export_btn.pack(side="right")
+        self.retry_btn = ttk.Button(
+            tools_row, text="重试失败", style="Ghost.TButton",
+            command=self.on_retry_failed,
+        )
+        self.retry_btn.pack(side="right", padx=(0, 6))
+        ttk.Button(
+            tools_row, text="复制链接", style="Ghost.TButton",
+            command=self.copy_selected_link,
+        ).pack(side="right", padx=(0, 6))
+
         tree_wrap = tk.Frame(result_card, bg=c["card"])
-        tree_wrap.grid(row=1, column=0, sticky="nsew")
+        tree_wrap.grid(row=2, column=0, sticky="nsew")
         tree_wrap.columnconfigure(0, weight=1)
         tree_wrap.rowconfigure(0, weight=1)
         columns = ("platform", "date", "time", "desc", "duration", "status")
         self.tree = ttk.Treeview(
             tree_wrap, columns=columns, show="headings",
-            selectmode="extended", height=3,
+            selectmode="extended", height=4,
         )
+        saved_widths = self.settings.get("column_widths")
+        if not isinstance(saved_widths, dict):
+            saved_widths = {}
         for column, title, width, anchor, stretch in (
             ("platform", "平台", 62, "center", False),
-            ("date", "日期", 118, "center", False),
-            ("time", "时间", 92, "center", False),
-            ("desc", "标题", 560, "w", True),
-            ("duration", "时长", 70, "center", False),
-            ("status", "状态", 96, "center", False),
+            ("date", "日期", 112, "center", False),
+            ("time", "时间", 88, "center", False),
+            ("desc", "标题", 520, "w", True),
+            ("duration", "时长", 68, "center", False),
+            ("status", "状态", 118, "center", False),
         ):
-            self.tree.heading(column, text=title)
+            self.tree.heading(
+                column, text=title,
+                command=lambda name=column: self._sort_by(name),
+            )
             self.tree.column(
-                column, width=width, anchor=anchor, stretch=stretch,
-                minwidth=40,
+                column,
+                width=_to_int(saved_widths.get(column), width) or width,
+                anchor=anchor, stretch=stretch, minwidth=48,
             )
         self.tree.tag_configure("odd", background=c["stripe"])
         self.tree.tag_configure("even", background=c["card"])
+        self.tree.tag_configure("st_wait", foreground=c["muted"])
+        self.tree.tag_configure("st_run", foreground=c["amber"])
+        self.tree.tag_configure("st_ok", foreground=c["green"])
+        self.tree.tag_configure("st_skip", foreground=c["faint"])
+        self.tree.tag_configure("st_fail", foreground=c["red"])
+        self._update_headings()
         tree_scroll = ttk.Scrollbar(
             tree_wrap, orient="vertical", command=self.tree.yview
         )
@@ -6004,6 +6577,10 @@ class DouyinApp:
         self.tree_menu.add_command(
             label="打开视频链接", command=self.open_selected_video
         )
+        self.tree_menu.add_command(
+            label="下载选中项", command=self.on_download
+        )
+        self.tree_menu.add_separator()
         self.tree_menu.add_command(
             label="复制视频链接", command=self.copy_selected_link
         )
@@ -6026,8 +6603,13 @@ class DouyinApp:
         self.status_var = tk.StringVar(value="就绪")
         tk.Label(
             progress_row, textvariable=self.status_var, bg=c["bg"],
-            fg=c["muted"], font=(UI_FONT, 9), width=38, anchor="e",
-        ).pack(side="left", padx=(12, 8))
+            fg=c["muted"], font=(UI_FONT, 9), width=40, anchor="e",
+        ).pack(side="right", padx=(12, 8))
+        self.stats_var = tk.StringVar(value="")
+        tk.Label(
+            progress_row, textvariable=self.stats_var, bg=c["bg"],
+            fg=c["accent_text"], font=(UI_FONT, 9, "bold"),
+        ).pack(side="right", padx=(0, 6))
 
         log_card = self._card(body, (14, 6))
         self.log_card = log_card
@@ -6048,7 +6630,7 @@ class DouyinApp:
         )
         self.log_text = tk.Text(
             log_body, height=3, width=1, wrap="word", state="disabled",
-            bg="#fbfcfe", fg=c["muted"], relief="flat", bd=0,
+            bg=c["log_bg"], fg=c["muted"], relief="flat", bd=0,
             font=(UI_FONT, 9), padx=8, pady=6,
             selectbackground=c["accent_soft"], selectforeground=c["text"],
         )
@@ -6060,7 +6642,393 @@ class DouyinApp:
             self.log_card.pack(side="bottom", fill="x", pady=(0, 6))
             self.log_btn.configure(text="收起日志")
         self._date_changed()
+        self._apply_filter()
 
+
+    # ------------------------------------------------------------ 头部与主题
+    def _build_header(self) -> None:
+        c = UI_COLORS
+        self.header_height = 92
+        canvas = tk.Canvas(
+            self.root, height=self.header_height, highlightthickness=0,
+            bd=0, bg=c["header"], takefocus=0,
+        )
+        canvas.pack(fill="x")
+        self.header_canvas = canvas
+        canvas.bind("<Configure>", self._paint_header)
+        self._paint_header()
+
+    def _paint_header(self, _event=None) -> None:
+        canvas = getattr(self, "header_canvas", None)
+        if canvas is None:
+            return
+        c = UI_COLORS
+        try:
+            width = max(360, canvas.winfo_width())
+        except Exception:
+            width = 1080
+        height = getattr(self, "header_height", 92)
+        step = 2
+        canvas.delete("hdr")
+        bands = max(1, height // step)
+        for index in range(bands):
+            ratio = index / bands
+            color = _hex_blend(c["header_top"], c["header_bottom"], ratio)
+            canvas.create_rectangle(
+                0, index * step, width, (index + 1) * step + 1,
+                fill=color, outline=color, tags="hdr",
+            )
+        canvas.create_text(
+            24, 33, anchor="w", text="日常视频提取器", fill="#ffffff",
+            font=(UI_FONT, 19, "bold"), tags="hdr",
+        )
+        canvas.create_text(
+            25, 62, anchor="w",
+            text="抖音 · 快手 · B站   并发下载 · 断点续传 · 仅音频 · 封面保存",
+            fill="#a9b5c9", font=(UI_FONT, 9), tags="hdr",
+        )
+        right = width - 22
+        canvas.create_text(
+            right, 33, anchor="e", text=f"v{APP_VERSION}", fill="#cdd7e6",
+            font=(UI_FONT, 9, "bold"), tags="hdr",
+        )
+        label = "切换浅色" if self.dark_mode else "切换深色"
+        canvas.create_rectangle(
+            right - 84, 52, right, 78, fill=c["header_soft"],
+            outline=c["header_soft"], tags=("hdr", "theme_btn"),
+        )
+        canvas.create_text(
+            right - 42, 65, text=label, fill="#ffd0de",
+            font=(UI_FONT, 9, "bold"), tags=("hdr", "theme_btn"),
+        )
+        canvas.tag_bind(
+            "theme_btn", "<Button-1>",
+            lambda _event: self.root.after_idle(self.toggle_theme),
+        )
+        canvas.tag_bind(
+            "theme_btn", "<Enter>",
+            lambda _event: canvas.configure(cursor="hand2"),
+        )
+        canvas.tag_bind(
+            "theme_btn", "<Leave>",
+            lambda _event: canvas.configure(cursor=""),
+        )
+
+    def toggle_theme(self) -> None:
+        """Rebuild the window with the other palette while keeping state."""
+        if self.busy:
+            self._set_status("任务进行中，完成后再切换主题")
+            return
+        snapshot = self._snapshot_ui_state()
+        self.dark_mode = not self.dark_mode
+        self.settings["dark_mode"] = self.dark_mode
+        try:
+            self.store.save_settings()
+        except Exception:
+            pass
+        apply_theme_palette(self.dark_mode)
+        for child in self.root.winfo_children():
+            child.destroy()
+        self.header_canvas = None
+        self._setup_theme()
+        self._build_ui()
+        self._restore_ui_state(snapshot)
+        self._log("已切换到" + ("深色" if self.dark_mode else "浅色") + "主题")
+
+    _UI_STATE_VARS = (
+        "output_var", "url_var", "platform_var", "date_var", "start_var",
+        "end_var", "browser_var", "auto_page_var", "background_var",
+        "original_var", "split_parts_var", "audio_var", "cover_var",
+        "resume_var", "open_after_var", "jobs_var", "filter_var",
+        "only_new_var",
+    )
+
+    def _snapshot_ui_state(self) -> dict:
+        snapshot: dict = {}
+        for name in self._UI_STATE_VARS:
+            var = getattr(self, name, None)
+            try:
+                snapshot[name] = var.get()
+            except Exception:
+                continue
+        try:
+            snapshot["link_text"] = self.link_text.get("1.0", "end").rstrip("\n")
+        except Exception:
+            snapshot["link_text"] = ""
+        try:
+            snapshot["log"] = self.log_text.get("1.0", "end-1c")
+        except Exception:
+            snapshot["log"] = ""
+        try:
+            snapshot["log_visible"] = bool(self.log_card.winfo_manager())
+        except Exception:
+            snapshot["log_visible"] = False
+        try:
+            snapshot["selection"] = list(self.tree.selection())
+        except Exception:
+            snapshot["selection"] = []
+        try:
+            snapshot["progress"] = float(self.progress.cget("value") or 0)
+        except Exception:
+            snapshot["progress"] = 0.0
+        try:
+            snapshot["status"] = self.status_var.get()
+        except Exception:
+            snapshot["status"] = "就绪"
+        return snapshot
+
+    def _restore_ui_state(self, snapshot: dict) -> None:
+        for name in self._UI_STATE_VARS:
+            value = snapshot.get(name)
+            var = getattr(self, name, None)
+            if value is None or var is None:
+                continue
+            try:
+                var.set(value)
+            except Exception:
+                pass
+        try:
+            text = snapshot.get("link_text", "")
+            if text:
+                self.link_text.insert("1.0", text)
+        except Exception:
+            pass
+        try:
+            log_text = snapshot.get("log", "")
+            if log_text:
+                self.log_text.configure(state="normal")
+                self.log_text.insert("1.0", log_text)
+                self.log_text.see("end")
+                self.log_text.configure(state="disabled")
+        except Exception:
+            pass
+        self._date_changed()
+        self._apply_filter()
+        selection = [
+            iid for iid in snapshot.get("selection", [])
+            if iid in self.video_by_iid
+        ]
+        if selection:
+            try:
+                self.tree.selection_set(selection)
+            except Exception:
+                pass
+        try:
+            self.progress.configure(value=snapshot.get("progress", 0))
+        except Exception:
+            pass
+        self._set_status(snapshot.get("status") or "就绪")
+        if snapshot.get("log_visible"):
+            try:
+                self.log_card.pack(side="bottom", fill="x", pady=(0, 6))
+                self.log_btn.configure(text="收起日志")
+            except Exception:
+                pass
+
+    def _save_download_prefs(self) -> None:
+        self.settings["jobs"] = max(1, min(8, _to_int(self.jobs_var.get(), 3) or 3))
+        self.settings["resume"] = bool(self.resume_var.get())
+        self.settings["audio_only"] = bool(self.audio_var.get())
+        self.settings["save_cover"] = bool(self.cover_var.get())
+        self.settings["open_after"] = bool(self.open_after_var.get())
+        try:
+            self.store.save_settings()
+        except Exception:
+            pass
+
+    def _focus_filter(self) -> None:
+        try:
+            self.filter_entry.focus_set()
+        except Exception:
+            pass
+
+    # ------------------------------------------------------------ 排序与过滤
+    def _sort_by(self, column: str) -> None:
+        current, ascending = self.sort_state
+        ascending = not ascending if current == column else True
+        self.sort_state = (column, ascending)
+        keys = {
+            "platform": lambda video: PLATFORM_LABELS.get(
+                video.platform, video.platform or ""
+            ),
+            "date": lambda video: video.create_time,
+            "time": lambda video: video.create_time,
+            "desc": lambda video: video.desc or "",
+            "duration": lambda video: video.duration_ms,
+            "status": lambda video: self.status_by_id.get(
+                video.aweme_id, "待下载"
+            ),
+        }
+        key = keys.get(column)
+        if key and self.videos:
+            try:
+                self.videos.sort(key=key, reverse=not ascending)
+            except TypeError:
+                pass
+        self._update_headings()
+        self._apply_filter()
+
+    def _update_headings(self) -> None:
+        titles = {
+            "platform": "平台", "date": "日期", "time": "时间",
+            "desc": "标题", "duration": "时长", "status": "状态",
+        }
+        column, ascending = self.sort_state
+        for key, title in titles.items():
+            marker = ""
+            if key == column:
+                marker = " ▲" if ascending else " ▼"
+            try:
+                self.tree.heading(key, text=title + marker)
+            except Exception:
+                pass
+
+    @staticmethod
+    def _status_tag(status: str) -> str:
+        if status.startswith("下载中") or status == "重试中":
+            return "st_run"
+        if status in ("已完成", "已下载"):
+            return "st_ok"
+        if status in ("已跳过", "已取消"):
+            return "st_skip"
+        if status == "失败":
+            return "st_fail"
+        return "st_wait"
+
+    def _apply_filter(self) -> None:
+        tree = getattr(self, "tree", None)
+        if tree is None:
+            return
+        try:
+            needle = self.filter_var.get().strip().lower()
+        except Exception:
+            needle = ""
+        try:
+            only_new = bool(self.only_new_var.get())
+        except Exception:
+            only_new = False
+        rows: list[tuple] = []
+        for video in self.videos:
+            status = self.status_by_id.get(video.aweme_id, "待下载")
+            if only_new and status in ("已完成", "已下载"):
+                continue
+            if needle:
+                haystack = " ".join((
+                    video.desc or "", video.date_str, video.time_str,
+                    PLATFORM_LABELS.get(video.platform, video.platform or ""),
+                    status, video.aweme_id,
+                )).lower()
+                if needle not in haystack:
+                    continue
+            rows.append((video, status))
+        for item in tree.get_children():
+            tree.delete(item)
+        self.video_by_iid = {}
+        for index, (video, status) in enumerate(rows):
+            self.video_by_iid[video.aweme_id] = video
+            platform = PLATFORM_LABELS.get(video.platform, video.platform or "视频")
+            try:
+                tree.insert(
+                    "", "end", iid=video.aweme_id,
+                    values=(
+                        platform, video.date_str, video.time_str,
+                        video.desc or "(无标题)", video.duration_text, status,
+                    ),
+                    tags=("odd" if index % 2 else "even", self._status_tag(status)),
+                )
+            except Exception:
+                continue
+        try:
+            total = len(self.videos)
+            shown = len(rows)
+            self.results_count_var.set(
+                f"共 {total} 条" if shown == total
+                else f"显示 {shown} / {total} 条"
+            )
+        except Exception:
+            pass
+        try:
+            self.download_btn.configure(
+                state="normal" if (self.videos and not self.busy) else "disabled"
+            )
+        except Exception:
+            pass
+
+    def _mark_status(self, video: VideoMeta, status: str) -> None:
+        self.status_by_id[video.aweme_id] = status
+        tree = getattr(self, "tree", None)
+        if tree is None:
+            return
+        try:
+            if tree.exists(video.aweme_id):
+                tree.set(video.aweme_id, "status", status)
+                index = tree.index(video.aweme_id)
+                tree.item(
+                    video.aweme_id,
+                    tags=(
+                        "odd" if index % 2 else "even",
+                        self._status_tag(status),
+                    ),
+                )
+        except Exception:
+            pass
+
+    def export_csv(self) -> None:
+        if not self.videos:
+            messagebox.showinfo("没有数据", "请先读取作品列表。")
+            return
+        path = filedialog.asksaveasfilename(
+            defaultextension=".csv",
+            filetypes=[("CSV 文件", "*.csv")],
+            initialfile=f"作品列表_{datetime.now():%Y%m%d_%H%M%S}.csv",
+            initialdir=self.output_var.get().strip() or str(Path.home()),
+        )
+        if not path:
+            return
+        try:
+            with open(path, "w", encoding="utf-8-sig", newline="") as handle:
+                writer = csv.writer(handle)
+                writer.writerow([
+                    "平台", "日期", "时间", "标题", "时长", "状态", "ID", "链接",
+                ])
+                for video in self.videos:
+                    writer.writerow([
+                        PLATFORM_LABELS.get(video.platform, video.platform),
+                        video.date_str, video.time_str, video.desc,
+                        video.duration_text,
+                        self.status_by_id.get(video.aweme_id, "待下载"),
+                        video.aweme_id, video.share_fallback(),
+                    ])
+        except OSError as exc:
+            messagebox.showerror("导出失败", str(exc))
+            return
+        self._log("已导出 CSV：" + path)
+        self._set_status("已导出 CSV")
+
+    def on_retry_failed(self) -> None:
+        if self.busy:
+            return
+        failed = [
+            video for video in self.videos
+            if self.status_by_id.get(video.aweme_id) == "失败"
+        ]
+        if not failed:
+            self._set_status("没有失败的作品")
+            self._log("没有需要重试的作品。")
+            return
+        self._log(f"重试失败的 {len(failed)} 条作品。")
+        self._start_download(failed)
+
+    def _save_column_widths(self) -> None:
+        widths = {}
+        try:
+            for column in (
+                "platform", "date", "time", "desc", "duration", "status",
+            ):
+                widths[column] = int(self.tree.column(column, "width"))
+        except Exception:
+            return
+        self.settings["column_widths"] = widths
     def toggle_log(self) -> None:
         try:
             visible = bool(self.log_card.winfo_manager())
@@ -6182,6 +7150,8 @@ class DouyinApp:
             busy_state = "disabled" if busy else "normal"
             self.fetch_btn.configure(state=busy_state)
             self.parse_btn.configure(state=busy_state)
+            self.retry_btn.configure(state=busy_state)
+            self.export_btn.configure(state=busy_state)
         except Exception:
             pass
 
@@ -6223,37 +7193,45 @@ class DouyinApp:
             self.tree.delete(item)
         self.videos = []
         self.video_by_iid = {}
+        self.status_by_id = {}
+        self.file_progress = {}
+        self.file_speed = {}
         self.download_total = 0
         self.download_completed = 0
         try:
             self.results_count_var.set("共 0 条")
+            self.stats_var.set("")
         except Exception:
             pass
 
     def _populate(self, videos: list[VideoMeta]) -> None:
-        self._clear_tree()
-        for index, video in enumerate(videos):
-            iid = video.aweme_id
-            if iid in self.video_by_iid:
+        for item in self.tree.get_children():
+            self.tree.delete(item)
+        self.videos = []
+        self.video_by_iid = {}
+        self.status_by_id = {}
+        self.file_progress = {}
+        self.file_speed = {}
+        self.download_total = 0
+        self.download_completed = 0
+        seen: set[str] = set()
+        for video in videos:
+            if video.aweme_id in seen:
                 continue
-            self.video_by_iid[iid] = video
-            platform = PLATFORM_LABELS.get(video.platform, video.platform or "视频")
-            self.tree.insert(
-                "", "end", iid=iid,
-                values=(
-                    platform, video.date_str, video.time_str,
-                    video.desc or "(无标题)", video.duration_text, "待下载",
-                ),
-                tags=("odd" if index % 2 else "even",),
-            )
-        self.videos = [self.video_by_iid[key] for key in self.tree.get_children()]
+            seen.add(video.aweme_id)
+            self.videos.append(video)
+            status = "待下载"
+            try:
+                if self.store.is_downloaded(video.aweme_id):
+                    status = "已下载"
+            except Exception:
+                status = "待下载"
+            self.status_by_id[video.aweme_id] = status
         try:
-            self.results_count_var.set(f"共 {len(self.videos)} 条")
+            self.stats_var.set("")
         except Exception:
             pass
-        self.download_btn.configure(
-            state="normal" if self.videos and not self.busy else "disabled"
-        )
+        self._apply_filter()
 
     def select_all(self) -> None:
         self.tree.selection_set(self.tree.get_children())
@@ -6311,7 +7289,8 @@ class DouyinApp:
                 )
                 return
             needs_login_profile = (
-                not background_read or selected_platform == "kuaishou"
+                not background_read
+                or selected_platform in ("kuaishou", "douyin")
             )
             if browser_process_running(browser_install) and needs_login_profile:
                 if not messagebox.askyesno(
@@ -6328,9 +7307,7 @@ class DouyinApp:
                 ):
                     return
                 restart_browser = True
-            if background_read and selected_platform in (
-                "bilibili", "douyin"
-            ):
+            if background_read and selected_platform == "bilibili":
                 self._log(
                     f"后台读取：使用 {browser_install['name']} 的独立配置，"
                     "不会关闭你正在使用的浏览器。"
@@ -6571,6 +7548,14 @@ class DouyinApp:
         ]
         if not videos:
             return
+        self._start_download(videos)
+
+    def _start_download(self, videos: list[VideoMeta]) -> None:
+        if self.busy or not videos:
+            return
+        if not self.user:
+            messagebox.showerror("缺少用户", "请先获取作品列表。")
+            return
         output_raw = self.output_var.get().strip()
         if not output_raw:
             messagebox.showerror("目录无效", "请选择下载目录。")
@@ -6609,18 +7594,42 @@ class DouyinApp:
                     for name in ("SESSDATA=", "bili_jct=", "DedeUserID=")
                 ):
                     download_cookie = self._bilibili_cookie() or download_cookie
+                jobs = max(
+                    1, min(8, _to_int(self.settings.get("jobs", 3), 3) or 3)
+                )
+                limit_kbps = max(
+                    0,
+                    _to_int(self.settings.get("speed_limit_kbps", 0), 0),
+                )
                 client = HttpClient(
                     cookie=download_cookie,
                     delay=float(self.settings.get("delay", 1.2)),
                     cancel_event=cancel,
                 )
+                client.resume = bool(self.settings.get("resume", True))
+                client.speed_limit_kbps = limit_kbps
                 downloader = Downloader(
                     output, self.store, client,
                     progress_cb=lambda event: self.events.put(event),
                     prefer_original=bool(
                         self.settings.get("bilibili_original", True)
                     ),
+                    concurrency=jobs,
+                    resume=bool(self.settings.get("resume", True)),
+                    audio_only=bool(self.settings.get("audio_only", False)),
+                    save_cover=bool(self.settings.get("save_cover", False)),
+                    speed_limit_kbps=limit_kbps,
                 )
+                if jobs > 1:
+                    self.events.put({
+                        "type": "log",
+                        "message": f"并发下载：{jobs} 个线程同时进行。",
+                    })
+                if bool(self.settings.get("audio_only", False)):
+                    self.events.put({
+                        "type": "log",
+                        "message": "仅音频模式：下载后抽取音轨并删除视频文件。",
+                    })
                 self.events.put({
                     "type": "download_started", "total": len(videos)
                 })
@@ -6673,26 +7682,24 @@ class DouyinApp:
         if not isinstance(video, VideoMeta):
             return
         iid = video.aweme_id
-        if iid not in self.video_by_iid:
-            return
         kind = event.get("type")
         if kind == "start":
-            self.tree.set(iid, "status", "下载中")
+            self.file_progress.setdefault(iid, 0.0)
+            self._mark_status(video, "下载中")
             self._set_status(f"下载中：{video.desc[:38] or video.aweme_id}")
         elif kind == "progress":
             done = _to_int(event.get("bytes"), 0)
             total = _to_int(event.get("total"), 0)
             speed = float(event.get("speed", 0) or 0)
             if total:
-                base = self.download_completed
-                value = ((base + done / total) / max(1, self.download_total)) * 100
-                self.progress.configure(value=min(99.5, value))
-            self._set_status(
-                f"{done / 1024 / 1024:.1f} MB  "
-                f"{speed / 1024 / 1024:.1f} MB/s"
-            )
+                ratio = max(0.0, min(1.0, done / total))
+                self.file_progress[iid] = ratio
+                self._mark_status(video, f"下载中 {int(ratio * 100)}%")
+            if speed:
+                self.file_speed[iid] = speed
+            self._update_progress()
         elif kind == "retry":
-            self.tree.set(iid, "status", "重试中")
+            self._mark_status(video, "重试中")
             self._log(f"下载重试 {video.aweme_id}：{event.get('reason', '')}")
         elif kind == "note":
             message = str(event.get("message") or "")
@@ -6703,18 +7710,64 @@ class DouyinApp:
                 "done": "已完成", "skipped": "已跳过",
                 "failed": "失败", "cancelled": "已取消",
             }
-            self.tree.set(iid, "status", labels[kind])
+            self.file_progress.pop(iid, None)
+            self.file_speed.pop(iid, None)
+            self._mark_status(video, labels[kind])
             if kind != "cancelled" and iid not in self.download_done_ids:
                 self.download_done_ids.add(iid)
                 self.download_completed += 1
-                if self.download_total:
-                    self.progress.configure(
-                        value=self.download_completed / self.download_total * 100
-                    )
+            counters = self.counts
+            if kind == "done":
+                counters["ok"] += 1
+            elif kind == "skipped":
+                counters["skip"] += 1
+            elif kind == "failed":
+                counters["fail"] += 1
             if kind == "failed":
                 self._log(f"失败 {video.aweme_id}：{event.get('reason', '')}")
             elif kind == "skipped":
                 self._log(f"跳过重复作品：{video.aweme_id}")
+            self._update_progress()
+
+    def _update_progress(self) -> None:
+        total = max(1, self.download_total)
+        done = self.download_completed + sum(self.file_progress.values())
+        try:
+            self.progress.configure(value=min(100.0, done / total * 100))
+        except Exception:
+            pass
+        running = len(self.file_progress)
+        speed = sum(self.file_speed.values())
+        remaining = max(0, self.download_total - self.download_completed)
+        if running:
+            self._set_status(
+                f"{running} 个并行 · {speed / 1024 / 1024:.1f} MB/s · "
+                f"剩余 {remaining} 条"
+            )
+        counters = self.counts
+        try:
+            self.stats_var.set(
+                f"成功 {counters['ok']} · 跳过 {counters['skip']} · "
+                f"失败 {counters['fail']}"
+            )
+        except Exception:
+            pass
+
+    def _notify_download_done(self) -> None:
+        """Beep on Windows and optionally open the folder when finished."""
+        if os.name == "nt":
+            try:
+                import winsound
+
+                winsound.MessageBeep(winsound.MB_ICONASTERISK)
+            except Exception:
+                pass
+        if bool(self.settings.get("open_after", False)):
+            try:
+                self.open_output()
+            except Exception:
+                pass
+
     def _poll_events(self) -> None:
         try:
             while True:
@@ -6782,7 +7835,11 @@ class DouyinApp:
                     self.download_total = _to_int(event.get("total"), 0)
                     self.download_completed = 0
                     self.download_done_ids.clear()
+                    self.file_progress.clear()
+                    self.file_speed.clear()
+                    self.counts = {"ok": 0, "skip": 0, "fail": 0}
                     self.progress.configure(value=0)
+                    self._update_progress()
                     self._log(f"开始下载 {self.download_total} 条作品。")
                 elif kind in (
                     "start", "progress", "retry", "done",
@@ -6790,19 +7847,30 @@ class DouyinApp:
                 ):
                     self._handle_download_event(event)
                 elif kind == "download_finished":
-                    counts = event.get("counts", {})
-                    if event.get("cancelled"):
+                    counts = self.counts
+                    cancelled = bool(event.get("cancelled"))
+                    self.file_progress.clear()
+                    self.file_speed.clear()
+                    if cancelled:
                         self._set_status("已取消")
                     else:
                         self.progress.configure(value=100)
                         self._set_status("下载完成")
                     summary = (
-                        f"成功 {counts.get('downloaded', 0)}，"
-                        f"跳过 {counts.get('skipped', 0)}，"
-                        f"失败 {counts.get('failed', 0)}"
+                        f"成功 {counts['ok']}，"
+                        f"跳过 {counts['skip']}，"
+                        f"失败 {counts['fail']}"
                     )
+                    try:
+                        self.stats_var.set(
+                            f"成功 {counts['ok']} · 跳过 {counts['skip']} · "
+                            f"失败 {counts['fail']}"
+                        )
+                    except Exception:
+                        pass
                     self._log("下载结束：" + summary)
-                    if not event.get("cancelled"):
+                    if not cancelled:
+                        self._notify_download_done()
                         messagebox.showinfo("下载结束", summary)
                 elif kind == "error":
                     self._log("错误：" + event.get("message", ""))
@@ -6832,7 +7900,7 @@ class DouyinApp:
         c = UI_COLORS
         dialog = tk.Toplevel(self.root)
         dialog.title("设置 · " + APP_TITLE)
-        dialog.geometry("700x620")
+        dialog.geometry("720x720")
         dialog.configure(bg=c["bg"])
         dialog.transient(self.root)
         dialog.grab_set()
@@ -6885,17 +7953,65 @@ class DouyinApp:
             values=("auto", "edge", "chrome"), state="readonly", width=14,
         ).grid(row=5, column=1, sticky="w", pady=5)
         ttk.Label(
+            frame, text="下载并发数", style="Hint.TLabel",
+        ).grid(row=6, column=0, sticky="w", pady=5)
+        jobs_var = tk.StringVar(value=str(self.settings.get("jobs", 3)))
+        ttk.Combobox(
+            frame, textvariable=jobs_var, state="readonly", width=6,
+            values=("1", "2", "3", "4", "5", "6", "8"),
+        ).grid(row=6, column=1, sticky="w", pady=5)
+        ttk.Label(
+            frame, text="限速 KB/s（0 = 不限）", style="Hint.TLabel",
+        ).grid(row=7, column=0, sticky="w", pady=5)
+        limit_var = tk.StringVar(
+            value=str(self.settings.get("speed_limit_kbps", 0))
+        )
+        ttk.Entry(frame, textvariable=limit_var, width=14).grid(
+            row=7, column=1, sticky="w", pady=5
+        )
+        ttk.Label(
             frame,
             text=(
                 "B站/抖音后台读取使用独立配置，不会关闭你正在用的浏览器；"
                 "快手需要登录态，会先关闭一次浏览器再无窗口读取。\n"
-                "B站原画需要 ffmpeg 和登录 Cookie；没有 ffmpeg 时自动退回 720P MP4。"
+                "B站原画与“仅音频”需要 ffmpeg；没有 ffmpeg 时退回 720P MP4 / 保留 MP4。\n"
+                "并发数越高越快，但过高容易被平台限速；建议 3~4。"
             ),
             style="Hint.TLabel",
             wraplength=610,
-        ).grid(row=6, column=0, columnspan=2, sticky="w", pady=(14, 4))
+        ).grid(row=8, column=0, columnspan=2, sticky="w", pady=(14, 4))
+
+        def clear_history() -> None:
+            if not messagebox.askyesno(
+                "清空下载历史",
+                "确定清空本机的下载历史吗？已下载的文件不会被删除。",
+                parent=dialog,
+            ):
+                return
+            with self.store.history_store.lock:
+                self.store.history_store.data = {}
+                self.store.history_store.save()
+            for key, value in list(self.status_by_id.items()):
+                if value == "已下载":
+                    self.status_by_id[key] = "待下载"
+            self._apply_filter()
+            self._log("已清空下载历史。")
+
+        history_row = ttk.Frame(frame)
+        history_row.grid(
+            row=9, column=0, columnspan=2, sticky="w", pady=(6, 0)
+        )
+        ttk.Button(
+            history_row, text="清空下载历史", style="Ghost.TButton",
+            command=clear_history,
+        ).pack(side="left")
+        ttk.Label(
+            history_row, text="清空后会重新下载相同作品。",
+            style="Hint.TLabel",
+        ).pack(side="left", padx=(10, 0))
+
         buttons = ttk.Frame(frame)
-        buttons.grid(row=7, column=0, columnspan=2, sticky="e", pady=(18, 0))
+        buttons.grid(row=10, column=0, columnspan=2, sticky="e", pady=(18, 0))
 
         def save() -> None:
             try:
@@ -6905,11 +8021,26 @@ class DouyinApp:
                     "设置无效", "请求间隔应为数字。", parent=dialog
                 )
                 return
+            try:
+                limit = max(0, int(float(limit_var.get().strip() or "0")))
+            except ValueError:
+                messagebox.showerror(
+                    "设置无效", "限速应为数字，0 表示不限速。", parent=dialog
+                )
+                return
             self.settings["remember_cookie"] = bool(remember.get())
             self.settings["cookie"] = cookie_text.get("1.0", "end").strip()
             self.settings["delay"] = delay
             self.settings["browser_choice"] = browser_choice_var.get()
+            self.settings["jobs"] = max(
+                1, min(8, _to_int(jobs_var.get(), 3) or 3)
+            )
+            self.settings["speed_limit_kbps"] = limit
             self.store.save_settings()
+            try:
+                self.jobs_var.set(str(self.settings["jobs"]))
+            except Exception:
+                pass
             dialog.destroy()
             self._log("设置已保存。")
 
@@ -6966,6 +8097,7 @@ class DouyinApp:
             self.settings["window_geometry"] = self.root.geometry()
             self.settings["output_dir"] = self.output_var.get().strip()
             self.settings["show_log"] = bool(self.log_card.winfo_manager())
+            self._save_column_widths()
             self.store.save_settings()
         except Exception:
             pass
@@ -7089,9 +8221,16 @@ def run_cli(args) -> int:
         return 0
     if not videos:
         return 0
+    client.http.resume = not args.no_resume
+    client.http.speed_limit_kbps = max(0, int(args.limit_kbps))
     downloader = Downloader(
         output, store, client.http,
         prefer_original=not args.no_bili_original,
+        concurrency=max(1, min(8, int(args.jobs or 1))),
+        resume=not args.no_resume,
+        audio_only=bool(args.audio_only),
+        save_cover=bool(args.cover),
+        speed_limit_kbps=max(0, int(args.limit_kbps)),
     )
     try:
         results = downloader.download_many(videos, user, cancel)
@@ -7165,6 +8304,19 @@ def build_parser() -> argparse.ArgumentParser:
         help="B站多P视频提取全部分P",
     )
     parser.add_argument("--delay", type=float, default=1.2, help="请求间隔秒数")
+    parser.add_argument(
+        "--jobs", type=int, default=3, help="并发下载线程数 1-8（默认 3）"
+    )
+    parser.add_argument(
+        "--audio-only", action="store_true",
+        help="只保存音轨（m4a，需要 ffmpeg）",
+    )
+    parser.add_argument("--cover", action="store_true", help="同时保存封面图")
+    parser.add_argument("--no-resume", action="store_true", help="关闭断点续传")
+    parser.add_argument(
+        "--limit-kbps", type=int, default=0,
+        help="单个任务限速 KB/s，0 表示不限",
+    )
     parser.add_argument("--gui", action="store_true", help="启动 GUI")
     return parser
 

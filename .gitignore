@@ -16,6 +16,7 @@ venv/
 
 # Backups and build artifacts
 .backup_v120/
+.backup_v181/
 build/
 dist/
 *.spec.bak
