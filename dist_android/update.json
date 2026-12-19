@@ -1,11 +1,11 @@
 {
-  "versionCode": 38,
-  "versionName": "3.2.1",
-  "notes": "v3.2.1\n1. 修复注入脚本：加了第二个 %s 但 String.format 只传一个参数，异常被吞掉，钩子从未执行\n2. 抖音图文：未登录时接口返回空/403，现在直接弹「需要登录」\n3. 抖音图文改走 /note/<id> 路由",
+  "versionCode": 39,
+  "versionName": "3.2.2",
+  "notes": "v3.2.2\n1. 修复 Cookie 快照盖掉刚登录会话的问题（只在浏览器完全没有 Cookie 时才回填）\n2. 抖音图文 403 时明确提示登录",
   "urls": [
-    "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.2.1.apk",
-    "https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.2.1.apk",
-    "https://cdn.jsdelivr.net/gh/xiaoye-leaf/daily-video-extractor@main/dist_android/video-extractor-3.2.1.apk"
+    "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.2.2.apk",
+    "https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.2.2.apk",
+    "https://cdn.jsdelivr.net/gh/xiaoye-leaf/daily-video-extractor@main/dist_android/video-extractor-3.2.2.apk"
   ],
-  "url": "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.2.1.apk"
+  "url": "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.2.2.apk"
 }

@@ -76,9 +76,16 @@ final class CookieJar {
         if (app == null) {
             return;
         }
-        seed(HOST_DOUYIN, load("douyin"));
-        seed(HOST_KUAISHOU, load("kuaishou"));
-        seed(HOST_BILIBILI, load("bilibili"));
+        // 只在浏览器里确实没有 Cookie 时才回填，避免用旧快照盖掉刚登录的会话
+        if (read(HOST_DOUYIN).isEmpty()) {
+            seed(HOST_DOUYIN, load("douyin"));
+        }
+        if (read(HOST_KUAISHOU).isEmpty()) {
+            seed(HOST_KUAISHOU, load("kuaishou"));
+        }
+        if (read(HOST_BILIBILI).isEmpty()) {
+            seed(HOST_BILIBILI, load("bilibili"));
+        }
     }
 
     private static void seed(String host, String cookie) {

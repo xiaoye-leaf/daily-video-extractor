@@ -1,0 +1,5 @@
+{
+  "versionCode": 39,
+  "versionName": "3.2.2",
+  "notes": "v3.2.2\n1. 修复 Cookie 快照盖掉刚登录会话的问题（只在浏览器完全没有 Cookie 时才回填）\n2. 抖音图文 403 时明确提示登录"
+}
