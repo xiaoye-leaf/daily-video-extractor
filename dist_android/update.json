@@ -1,12 +1,11 @@
 {
-  "versionCode": 12,
-  "versionName": "2.1.1",
-  "notes": "v2.1.1\n1. 图标去掉边角蓝色，改成浅色玻璃底，鱼尾下加白色水圈\n2. 修复「下载选中」等按钮底部被裁\n3. 按钮改成半透明毛玻璃质感\n4. 启动日志显示真实版本号",
+  "versionCode": 13,
+  "versionName": "2.1.2",
+  "notes": "v2.1.2\n1. 更新检测改为直接问 GitHub 接口要目录（文件名带版本号，不会被 CDN 缓存卡住），大约 1 秒出结果\n2. 索引镜像继续作为兜底\n3. 修复部分按钮底部被裁",
   "urls": [
-    "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-2.1.1.apk",
-    "https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-2.1.1.apk",
-    "https://cdn.jsdelivr.net/gh/xiaoye-leaf/daily-video-extractor@main/dist_android/video-extractor-2.1.1.apk",
-    "https://testingcf.jsdelivr.net/gh/xiaoye-leaf/daily-video-extractor@main/dist_android/video-extractor-2.1.1.apk"
+    "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-2.1.2.apk",
+    "https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-2.1.2.apk",
+    "https://cdn.jsdelivr.net/gh/xiaoye-leaf/daily-video-extractor@main/dist_android/video-extractor-2.1.2.apk"
   ],
-  "url": "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-2.1.1.apk"
+  "url": "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-2.1.2.apk"
 }

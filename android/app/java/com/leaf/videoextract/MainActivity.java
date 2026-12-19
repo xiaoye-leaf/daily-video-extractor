@@ -2006,9 +2006,11 @@ public final class MainActivity extends Activity
             @Override
             public void run() {
                 try {
-                    final Updater.Info info = Updater.check();
-                    final int local = Updater.localVersionCode(MainActivity.this);
-                    if (info.versionCode > local) {
+                    final String localName =
+                            Updater.localVersionName(MainActivity.this);
+                    final Updater.Info info = Updater.check(localName);
+                    if (Updater.isNewer(info, localName,
+                            Updater.localVersionCode(MainActivity.this))) {
                         ui.post(new Runnable() {
                             @Override
                             public void run() {
@@ -2032,18 +2034,20 @@ public final class MainActivity extends Activity
             @Override
             public void run() {
                 try {
-                    final Updater.Info info = Updater.check();
-                    final int local = Updater.localVersionCode(MainActivity.this);
+                    final String localName =
+                            Updater.localVersionName(MainActivity.this);
+                    final Updater.Info info = Updater.check(localName);
+                    final boolean newer = Updater.isNewer(info, localName,
+                            Updater.localVersionCode(MainActivity.this));
                     ui.post(new Runnable() {
                         @Override
                         public void run() {
-                            if (info.versionCode > local) {
+                            if (newer) {
                                 showUpdateDialog(info);
                             } else {
-                                String current = Updater.localVersionName(MainActivity.this);
-                                setStatus("已是最新版本 v" + current);
+                                setStatus("已是最新版本 v" + localName);
                                 if (manual) {
-                                    toast("已是最新版本 v" + current);
+                                    toast("已是最新版本 v" + localName);
                                 }
                             }
                         }
@@ -2065,7 +2069,6 @@ public final class MainActivity extends Activity
             }
         }, "update-check").start();
     }
-
     private void showUpdateDialog(final Updater.Info info) {
         final Dialog dialog = new Dialog(this);
         LinearLayout card = new LinearLayout(this);

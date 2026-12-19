@@ -66,8 +66,104 @@ final class Updater {
         }
     }
 
+    private static final String OWNER = "xiaoye-leaf";
+    private static final String REPO = "daily-video-extractor";
+    private static final String API_URL =
+            "https://api.github.com/repos/" + OWNER + "/" + REPO
+                    + "/contents/dist_android";
+
+    /** 先问 GitHub API 要目录列表（文件名带版本号，不吃 CDN 缓存），失败再走镜像。 */
+    static Info check(String localVersion) throws IOException {
+        Info api = fromApi();
+        if (api != null) {
+            return api;
+        }
+        return checkMirrors();
+    }
+
+    /** 版本号比较：远端比本地新返回 true。 */
+    static boolean isNewer(Info info, String localVersion, int localCode) {
+        if (info == null) {
+            return false;
+        }
+        int[] remote = parseVersion(info.versionName);
+        int[] local = parseVersion(localVersion);
+        if (remote != null && local != null) {
+            for (int index = 0; index < 3; index++) {
+                if (remote[index] != local[index]) {
+                    return remote[index] > local[index];
+                }
+            }
+            return false;
+        }
+        return info.versionCode > localCode;
+    }
+
+    static int[] parseVersion(String text) {
+        if (text == null) {
+            return null;
+        }
+        java.util.regex.Matcher matcher = java.util.regex.Pattern
+                .compile("(\\d+)\\.(\\d+)(?:\\.(\\d+))?").matcher(text);
+        if (!matcher.find()) {
+            return null;
+        }
+        int patch = matcher.group(3) == null ? 0 : Integer.parseInt(matcher.group(3));
+        return new int[]{Integer.parseInt(matcher.group(1)),
+                Integer.parseInt(matcher.group(2)), patch};
+    }
+
+    private static Info fromApi() {
+        try {
+            String body = Net.getText(API_URL, null, "",
+                    "VideoExtractor/2.1 (+https://github.com/" + OWNER + ")");
+            JSONArray array = new JSONArray(body.trim());
+            String best = null;
+            int[] bestVersion = null;
+            for (int index = 0; index < array.length(); index++) {
+                JSONObject item = array.optJSONObject(index);
+                if (item == null) {
+                    continue;
+                }
+                String name = item.optString("name", "");
+                if (!name.startsWith("video-extractor-") || !name.endsWith(".apk")) {
+                    continue;
+                }
+                String version = name.substring("video-extractor-".length(),
+                        name.length() - 4);
+                int[] parsed = parseVersion(version);
+                if (parsed == null) {
+                    continue;
+                }
+                if (bestVersion == null || parsed[0] > bestVersion[0]
+                        || (parsed[0] == bestVersion[0] && parsed[1] > bestVersion[1])
+                        || (parsed[0] == bestVersion[0] && parsed[1] == bestVersion[1]
+                        && parsed[2] > bestVersion[2])) {
+                    bestVersion = parsed;
+                    best = version;
+                }
+            }
+            if (best == null) {
+                return null;
+            }
+            Info info = new Info();
+            info.versionName = best;
+            info.versionCode = 0;
+            info.notes = "";
+            String file = "video-extractor-" + best + ".apk";
+            String raw = "https://raw.githubusercontent.com/" + OWNER + "/"
+                    + REPO + "/main/dist_android/" + file;
+            info.urls.add("https://gh-proxy.com/" + raw);
+            info.urls.add(raw);
+            info.urls.add("https://cdn.jsdelivr.net/gh/" + OWNER + "/" + REPO
+                    + "@main/dist_android/" + file);
+            return info;
+        } catch (Exception error) {
+            return null;
+        }
+    }
     /** 阻塞调用，请放在后台线程：四个镜像并行取，最多等 9 秒，取版本号最高的。 */
-    static Info check() throws IOException {
+    static Info checkMirrors() throws IOException {
         java.util.concurrent.ExecutorService pool =
                 java.util.concurrent.Executors.newFixedThreadPool(INDEX_URLS.length);
         java.util.List<java.util.concurrent.Future<Info>> futures =
