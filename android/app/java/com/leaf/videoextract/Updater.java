@@ -26,9 +26,10 @@ final class Updater {
 
     /** 版本索引的候选地址，依次尝试（国内 jsDelivr 一般比 raw 稳）。 */
     private static final String[] INDEX_URLS = {
-            "https://cdn.jsdelivr.net/gh/xiaoye-leaf/daily-video-extractor@main/dist_android/update.json",
-            "https://gcore.jsdelivr.net/gh/xiaoye-leaf/daily-video-extractor@main/dist_android/update.json",
+            "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/update.json",
             "https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/update.json",
+            "https://cdn.jsdelivr.net/gh/xiaoye-leaf/daily-video-extractor@main/dist_android/update.json",
+            "https://testingcf.jsdelivr.net/gh/xiaoye-leaf/daily-video-extractor@main/dist_android/update.json",
     };
 
     interface Progress {

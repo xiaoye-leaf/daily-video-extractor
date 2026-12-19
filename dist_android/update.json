@@ -1,11 +1,12 @@
 {
-  "versionCode": 8,
-  "versionName": "1.4.1",
-  "notes": "v1.4.1\n1. 预览改成 16:9 横屏小窗，竖屏视频居中不再撑满屏幕\n2. 修复黑屏：SurfaceView 换 TextureView，滚动时也能正常显示画面\n3. 首帧抽不到时用封面兜底，不再一片黑\n4. 点一下才播放，不自动播",
+  "versionCode": 9,
+  "versionName": "1.4.2",
+  "notes": "v1.4.2\n1. 预览框固定 16:9 横屏小窗，竖屏视频居中显示\n2. 修复黑屏：播放器改为 TextureView，滚动时不再丢画面\n3. 首帧取不到时用封面兜底\n4. 更新地址改为实测可用的镜像（gh-proxy / raw 优先）",
   "urls": [
-    "https://cdn.jsdelivr.net/gh/xiaoye-leaf/daily-video-extractor@main/dist_android/video-extractor-1.4.1.apk",
-    "https://gcore.jsdelivr.net/gh/xiaoye-leaf/daily-video-extractor@main/dist_android/video-extractor-1.4.1.apk",
-    "https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-1.4.1.apk"
+    "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-1.4.2.apk",
+    "https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-1.4.2.apk",
+    "https://cdn.jsdelivr.net/gh/xiaoye-leaf/daily-video-extractor@main/dist_android/video-extractor-1.4.2.apk",
+    "https://testingcf.jsdelivr.net/gh/xiaoye-leaf/daily-video-extractor@main/dist_android/video-extractor-1.4.2.apk"
   ],
-  "url": "https://cdn.jsdelivr.net/gh/xiaoye-leaf/daily-video-extractor@main/dist_android/video-extractor-1.4.1.apk"
+  "url": "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-1.4.2.apk"
 }
