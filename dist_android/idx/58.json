@@ -1,0 +1,5 @@
+{
+  "versionCode": 58,
+  "versionName": "3.9.3",
+  "notes": "v3.9.3\n1. 修「查不到更新」：同时问镜像 update.json 和 GitHub API 目录，取最高版本\n   （gh-proxy 会缓存旧内容，刚发版时镜像还停在上一版，现在靠 API 补上）\n2. 版本索引请求加时间戳，绕开代理缓存"
+}
