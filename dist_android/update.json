@@ -1,10 +1,10 @@
 {
-  "versionCode": 56,
-  "versionName": "3.9.1",
-  "notes": "v3.9.1\n1. 修复点击「下载记录」直接掉回主界面（DownloadActivity 没注册进 AndroidManifest）\n2. 加回网页浏览：仓库弹窗第一项是「浏览介绍网页」，工具栏也恢复了「网页版」",
+  "versionCode": 57,
+  "versionName": "3.9.2",
+  "notes": "v3.9.2\n1. 修更新检测：gh-proxy 提到第一优先级（国内可用），jsdelivr 挪到最后\n2. 快路超时 2.5s -> 4.5s，避免首包慢就判失败\n3. 兜底探测限时 8 秒，不再长时间空转",
   "urls": [
-    "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.9.1.apk",
-    "https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.9.1.apk"
+    "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.9.2.apk",
+    "https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.9.2.apk"
   ],
-  "url": "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.9.1.apk"
+  "url": "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.9.2.apk"
 }
