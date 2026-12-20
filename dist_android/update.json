@@ -1,10 +1,10 @@
 {
-  "versionCode": 57,
-  "versionName": "3.9.2",
-  "notes": "v3.9.2\n1. 修更新检测：gh-proxy 提到第一优先级（国内可用），jsdelivr 挪到最后\n2. 快路超时 2.5s -> 4.5s，避免首包慢就判失败\n3. 兜底探测限时 8 秒，不再长时间空转",
+  "versionCode": 58,
+  "versionName": "3.9.3",
+  "notes": "v3.9.3\n1. 修「查不到更新」：同时问镜像 update.json 和 GitHub API 目录，取最高版本\n   （gh-proxy 会缓存旧内容，刚发版时镜像还停在上一版，现在靠 API 补上）\n2. 版本索引请求加时间戳，绕开代理缓存",
   "urls": [
-    "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.9.2.apk",
-    "https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.9.2.apk"
+    "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.9.3.apk",
+    "https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.9.3.apk"
   ],
-  "url": "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.9.2.apk"
+  "url": "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.9.3.apk"
 }
