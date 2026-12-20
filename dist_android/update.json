@@ -1,10 +1,10 @@
 {
-  "versionCode": 53,
-  "versionName": "3.7.1",
-  "notes": "v3.7.1\n1. 「本周涨星 Top 10」移到 GitHub 页面（搜索框下方空白处），打开即加载\n2. 每项可点进去：浏览文件 / 下载最新 Release / 复制地址\n3. 首页不再显示涨星榜",
+  "versionCode": 54,
+  "versionName": "3.8.0",
+  "notes": "v3.8.0\n1. 下载统一存到「手机存储/Download/VideoExtractor」，文件管理器里直接能找到\n2. 下载完可选择：立即安装（APK）/ 打开文件夹 / 复制路径\n3. 打开文件夹会跳到系统文件管理器的该目录\n4. 检查更新提速：先查 update.json（2.5 秒超时），命中立即返回",
   "urls": [
-    "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.7.1.apk",
-    "https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.7.1.apk"
+    "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.8.0.apk",
+    "https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.8.0.apk"
   ],
-  "url": "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.7.1.apk"
+  "url": "https://gh-proxy.com/https://raw.githubusercontent.com/xiaoye-leaf/daily-video-extractor/main/dist_android/video-extractor-3.8.0.apk"
 }
