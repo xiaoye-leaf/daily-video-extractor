@@ -1,0 +1,5 @@
+{
+  "versionCode": 54,
+  "versionName": "3.8.0",
+  "notes": "v3.8.0\n1. 下载统一存到「手机存储/Download/VideoExtractor」，文件管理器里直接能找到\n2. 下载完可选择：立即安装（APK）/ 打开文件夹 / 复制路径\n3. 打开文件夹会跳到系统文件管理器的该目录\n4. 检查更新提速：先查 update.json（2.5 秒超时），命中立即返回"
+}
